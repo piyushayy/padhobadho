@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     default: "PadhoBadho | 100% Free Exam Prep for Class 12, JEE, NEET, CUET, SSC & DSSSB",
     template: "%s | PadhoBadho"
   },
-  metadataBase: new URL('https://padhobadho.com'),
+  metadataBase: new URL('https://www.padhobadho.in'),
   description: "Padhega India, Badhega India. 100% free practice questions, timed subject practice, and curated PYQ vaults for Class 12 Boards, JEE, NEET, CUET, SSC & DSSSB.",
   keywords: ["Free Mock Tests", "Class 12 Boards", "JEE Main", "NEET-UG", "CUET 2026", "SSC CGL", "DSSSB", "PYQ Papers", "Free Practice", "PadhoBadho"],
   authors: [{ name: "PadhoBadho Team" }],
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
-    url: "https://padhobadho.com",
+    url: "https://www.padhobadho.in",
     title: "PadhoBadho | 100% Free Exam Prep for Class 12, JEE, NEET, CUET, SSC & DSSSB",
     description: "Padhega India, Badhega India. 100% free practice drills, timed practice tests, and past year question papers.",
     siteName: "PadhoBadho",

@@ -19,7 +19,7 @@ export function ShareCard({
     subtitle = "PadhoBadho 100% Free Learning",
     score,
     accuracy,
-    shareUrl = "https://padhobadho.com/practice",
+    shareUrl = "https://www.padhobadho.in/practice",
     className = ""
 }: ShareCardProps) {
     const [copied, setCopied] = useState(false)

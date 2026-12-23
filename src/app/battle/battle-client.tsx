@@ -332,7 +332,7 @@ export function BattleClient({ questions, userName }: BattleClientProps) {
                         subtitle="PadhoBadho Sprint Duel"
                         score={`${userScore} - ${opponentScore}`}
                         percentile={userScore > opponentScore ? 92 : 75}
-                        shareUrl="https://padhobadho.com/battle"
+                        shareUrl="https://www.padhobadho.in/battle"
                     />
 
                     <div className="flex flex-col sm:flex-row gap-3">

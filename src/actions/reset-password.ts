@@ -26,7 +26,7 @@ export async function forgotPassword(formData: FormData) {
         await tx.verificationToken.deleteMany({ where: { identifier: email, type: "PASSWORD_RESET" } })
         await tx.verificationToken.create({ data: { identifier: email, token: hash, type: "PASSWORD_RESET", expires: new Date(Date.now() + 3600000) } })
     })
-    const origin = process.env.NEXTAUTH_URL || process.env.AUTH_URL || "https://padhobadho.com"
+    const origin = process.env.NEXTAUTH_URL || process.env.AUTH_URL || "https://www.padhobadho.in"
     const resetLink = new URL("/auth/new-password", origin)
     resetLink.searchParams.set("token", token)
     const mail = await sendEmail({ to: email, subject: "Reset your PadhoBadho password",
