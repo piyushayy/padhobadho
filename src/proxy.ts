@@ -44,6 +44,8 @@ export default function proxy(req: NextRequest, event: any) {
 }
 
 export const config = {
-    // Match everything except static assets
-    matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+    // Match everything except static assets, SEO files, and Google verification HTML
+    matcher: [
+        "/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|google[a-z0-9]+\\.html$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    ],
 };
