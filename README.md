@@ -150,6 +150,20 @@ npx playwright test
 
 ---
 
+## Question ingestion
+
+Collect explicitly authorized MCQs from static HTML or Schema.org Quiz JSON-LD using Python 3 (standard library only). A local runner stages CSV batches, detects unchanged batches, and records run reports. Admins preview, validate and approve questions before publication.
+
+```bash
+python -B scripts/run_question_ingestion.py scripts/ingestion-jobs.example.json --inbox question-batches/inbox
+python -B -m unittest discover -s scripts -p "test_scrape*.py"
+node --test scripts/test-question-csv.mjs
+```
+
+The example runs offline on four original demo questions; the Node test requires Node.js 22.18 or later. Review [ingestion setup](docs/QUESTION_INGESTION.md), [HTML source configuration](docs/HTML_QUESTION_SOURCE.md), and the [database migration](prisma/upgrade-question-ingestion.sql) before enabling real sources. Never commit source credentials, local batches, or unlicensed question banks.
+
+---
+
 ## 📂 Project Structure
 
 ```
