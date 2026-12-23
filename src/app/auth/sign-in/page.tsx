@@ -1,15 +1,17 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { motion } from "framer-motion"
 import { Chrome, MoveRight, Loader2, ArrowLeft } from "lucide-react"
 import { login } from "@/actions/auth"
 import { toast } from "sonner"
-import { signIn } from "next-auth/react"
+import { signIn, getProviders } from "next-auth/react"
 
 export default function SignInPage() {
     const [isLoading, setIsLoading] = useState(false)
+    const [googleAvailable, setGoogleAvailable] = useState(false)
+    useEffect(() => { void getProviders().then(providers => setGoogleAvailable(!!providers?.google)).catch(() => {}) }, [])
 
     const handleCredentialsLogin = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
@@ -56,6 +58,7 @@ export default function SignInPage() {
                         Continue your focused preparation.
                     </p>
 
+                    {googleAvailable && <>
                     <button
                         onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
                         className="w-full h-12 rounded-lg border font-semibold flex items-center justify-center gap-3 hover:bg-accent transition mb-6"
@@ -66,6 +69,7 @@ export default function SignInPage() {
                     <div className="text-center text-xs text-muted-foreground mb-6">
                         OR CONTINUE WITH EMAIL
                     </div>
+                    </>}
 
                     <form onSubmit={handleCredentialsLogin} className="space-y-4">
                         <input

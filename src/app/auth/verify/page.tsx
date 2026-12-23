@@ -13,10 +13,9 @@ export default function VerifyPage() {
     const router = useRouter()
 
     const defaultIdentifier = searchParams.get("identifier") || ""
-    const defaultType = (searchParams.get("type") as "EMAIL" | "PHONE") || "EMAIL"
 
     const [identifier, setIdentifier] = useState(defaultIdentifier)
-    const [type, setType] = useState<"EMAIL" | "PHONE">(defaultType)
+    const type = "EMAIL"
     const [otpSent, setOtpSent] = useState(false)
     const [isPending, startTransition] = useTransition()
 
@@ -57,7 +56,7 @@ export default function VerifyPage() {
         <div className="flex h-screen w-full items-center justify-center px-4">
             <div className="w-full max-w-sm space-y-6 border p-8 rounded-xl shadow-lg bg-card text-card-foreground">
                 <div className="space-y-2 text-center">
-                    <h1 className="text-2xl font-bold">Verify {type === "EMAIL" ? "Email" : "Phone"}</h1>
+                    <h1 className="text-2xl font-bold">Verify email</h1>
                     <p className="text-gray-500 text-sm">
                         {otpSent
                             ? `Enter the OTP sent to ${identifier}`
@@ -68,29 +67,11 @@ export default function VerifyPage() {
                 {!otpSent ? (
                     <div className="space-y-4">
                         <div className="space-y-2">
-                            <Label>Select Method</Label>
-                            <div className="flex gap-4 mb-4">
-                                <Button
-                                    variant={type === "EMAIL" ? "default" : "outline"}
-                                    onClick={() => setType("EMAIL")}
-                                    className="flex-1"
-                                >
-                                    Email
-                                </Button>
-                                <Button
-                                    variant={type === "PHONE" ? "default" : "outline"}
-                                    onClick={() => setType("PHONE")}
-                                    className="flex-1"
-                                >
-                                    Phone
-                                </Button>
-                            </div>
-
-                            <Label>{type === "EMAIL" ? "Email Address" : "Phone Number"}</Label>
+                            <Label>Email address</Label>
                             <Input
                                 value={identifier}
                                 onChange={(e) => setIdentifier(e.target.value)}
-                                placeholder={type === "EMAIL" ? "m@example.com" : "+91..."}
+                                type="email" placeholder="m@example.com"
                             />
                         </div>
                         <Button onClick={handleSendOtp} className="w-full" disabled={isPending}>
@@ -112,7 +93,7 @@ export default function VerifyPage() {
                             onClick={() => setOtpSent(false)}
                             className="w-full"
                         >
-                            Change {type === "EMAIL" ? "Email" : "Number"}
+                            Change email
                         </Button>
                     </form>
                 )}

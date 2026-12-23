@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic"
 export default async function AdminDashboard() {
     let questionCount = 0
     let userCount = 0
-    let insightData: any = {}
+    let insightData: Awaited<ReturnType<typeof getAdminDashboardData>>
 
     try {
         const results = await Promise.all([
@@ -20,6 +20,7 @@ export default async function AdminDashboard() {
         insightData = results[2]
     } catch (e) {
         console.error("Failed to load admin dashboard data:", e)
+        return <p role="alert">Admin data is currently unavailable. Refresh to retry.</p>
     }
 
     return (

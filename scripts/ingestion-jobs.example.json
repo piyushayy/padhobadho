@@ -1,0 +1,13 @@
+[
+  {
+    "name": "demo-arithmetic",
+    "adapter": "jsonld",
+    "config": "fixtures/question-sources.json"
+  },
+  {
+    "name": "demo-data-structures",
+    "adapter": "html",
+    "config": "question-source.example.json",
+    "htmlFile": "question-source.example.html"
+  }
+]

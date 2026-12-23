@@ -46,15 +46,10 @@ async function PracticeSelectionContent({ session }: { session: any }) {
         console.warn("Database notice: using fallback subjects catalog", error)
     }
 
+    subjects = subjects.filter(subject => subject._count.questions > 0)
     if (subjects.length === 0) {
-        subjects = [
-            { id: "sub-phys", name: "Physics", description: "Mechanics, Electromagnetism, Optics & Modern Physics.", _count: { questions: 250 } },
-            { id: "sub-chem", name: "Chemistry", description: "Physical, Organic & Inorganic high-frequency drills.", _count: { questions: 220 } },
-            { id: "sub-math", name: "Mathematics", description: "Calculus, Algebra, Coordinate Geometry & Vectors.", _count: { questions: 280 } },
-            { id: "sub-bio", name: "Biology", description: "Genetics, Physiology, Cell Biology & Ecology NCERT drills.", _count: { questions: 310 } },
-            { id: "sub-quant", name: "Quantitative Aptitude", description: "Arithmetic, Algebra, Geometry & Data Interpretation.", _count: { questions: 350 } },
-            { id: "sub-gk", name: "General Knowledge & Reasoning", description: "Logical reasoning, current affairs, and general awareness.", _count: { questions: 400 } },
-        ]
+        if (!isGuest) return <div className="space-y-4"><h1 className="text-2xl font-semibold">No questions published yet</h1><p>Check back when your course has practice material.</p></div>
+        subjects = [{ id: "sample", name: "Sample practice", description: "Five general sample questions. Not an official exam paper.", _count: { questions: 5 } }]
     }
 
     return (
@@ -64,13 +59,13 @@ async function PracticeSelectionContent({ session }: { session: any }) {
                 <div className="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-primary/10 via-emerald-500/5 to-transparent border border-primary/25 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-sm">
                     <div className="space-y-2 max-w-xl">
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/20 text-primary text-[10px] font-black uppercase tracking-widest">
-                            <Sparkles className="w-3.5 h-3.5" /> Free Trial Mode · Like Testbook
+                            <Sparkles className="w-3.5 h-3.5" /> Free Trial Mode
                         </div>
                         <h2 className="text-2xl md:text-3xl font-serif font-black text-foreground tracking-tight">
                             Attempt Free Practice Questions Instantly
                         </h2>
                         <p className="text-sm text-muted-foreground leading-relaxed">
-                            Pick any subject below to practice <span className="font-bold text-foreground">5 free questions</span> with real-time feedback, sound effects, and step-by-step explanations — no sign-up required.
+                            Pick any subject below to practice <span className="font-bold text-foreground">up to 5 free questions</span> with answer feedback and explanations — no sign-up required.
                         </p>
                     </div>
                     <Link
@@ -166,7 +161,7 @@ async function PracticeSelectionContent({ session }: { session: any }) {
                                     </div>
                                     {isGuest && (
                                         <span className="text-[10px] font-black uppercase tracking-widest text-primary bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-full">
-                                            5 Free Questions
+                                            Up to 5 Free Questions
                                         </span>
                                     )}
                                 </div>

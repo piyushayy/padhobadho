@@ -3,111 +3,53 @@
 import { prisma } from "@/lib/prisma"
 import { z } from "zod"
 import bcrypt from "bcryptjs"
-import { v4 as uuidv4 } from "uuid"
 import { sendEmail } from "@/lib/mail"
+import { rateLimit } from "@/lib/rate-limit"
+import { newResetToken, hashResetToken } from "@/lib/verification.mjs"
 
-const ForgotPasswordSchema = z.object({
-    email: z.string().email(),
-})
-
-const NewPasswordSchema = z.object({
-    password: z.string().min(6, "Password must be at least 6 characters"),
-    token: z.string(),
-})
+const Password = z.string().min(12).refine(value => Buffer.byteLength(value, "utf8") <= 72)
+const Email = z.string().trim().toLowerCase().email().max(254)
 
 export async function forgotPassword(formData: FormData) {
-    const email = formData.get("email") as string
-    const validatedFields = ForgotPasswordSchema.safeParse({ email })
+    const input = Email.safeParse(formData.get("email"))
+    if (!input.success) return { error: "Invalid email address" }
+    const email = input.data
+    const response = { success: "If an account exists, reset instructions will be sent." }
+    if (!(await rateLimit("reset-request:" + email, { windowMs: 3600000, max: 3 })).success) return response
+    const user = await prisma.user.findUnique({ where: { email } })
+    if (!user || !user.password) return response
 
-    if (!validatedFields.success) {
-        return { error: "Invalid email address" }
-    }
-
-    const existingUser = await prisma.user.findUnique({
-        where: { email },
+    const token = newResetToken()
+    const hash = hashResetToken(token)
+    await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`
+        await tx.verificationToken.deleteMany({ where: { identifier: email, type: "PASSWORD_RESET" } })
+        await tx.verificationToken.create({ data: { identifier: email, token: hash, type: "PASSWORD_RESET", expires: new Date(Date.now() + 3600000) } })
     })
-
-    if (!existingUser) {
-        // For security, do not reveal if user exists or not, but for UX we might just say sent.
-        // In this MVP, we'll return success even if user doesn't exist to prevent enumeration.
-        return { success: "If an account exists, a reset email has been sent." }
-    }
-
-    // Generate Token
-    const token = uuidv4()
-    const expires = new Date(new Date().getTime() + 3600 * 1000) // 1 hour
-
-    // Check if existing token exists, delete or update
-    await prisma.verificationToken.deleteMany({
-        where: { identifier: email },
-    })
-
-    await prisma.verificationToken.create({
-        data: {
-            identifier: email,
-            token,
-            expires,
-        },
-    })
-
-    // Send Email with Reset Link
-    const resetLink = `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/auth/new-password?token=${token}`
-
-    await sendEmail({
-        to: email,
-        subject: "Reset your Password - PadhoBadho",
-        html: `
-        <h1>Password Reset Request</h1>
-        <p>Click the link below to reset your password. This link is valid for 1 hour.</p>
-        <a href="${resetLink}">Reset Password</a>
-        <p>If you didn't request this, please ignore this email.</p>
-      `
-    })
-
-    return { success: "Reset email sent! Please check your inbox." }
+    const origin = process.env.NEXTAUTH_URL || process.env.AUTH_URL || "https://padhobadho.com"
+    const resetLink = new URL("/auth/new-password", origin)
+    resetLink.searchParams.set("token", token)
+    const mail = await sendEmail({ to: email, subject: "Reset your PadhoBadho password",
+        html: `<p>Use this link to reset your password within one hour:</p><p><a href="${resetLink.href}">Reset password</a></p><p>Ignore this if you did not request it.</p>` })
+    if (!mail.success) await prisma.verificationToken.deleteMany({ where: { token: hash, type: "PASSWORD_RESET" } })
+    return response
 }
 
 export async function resetPassword(formData: FormData) {
-    const password = formData.get("password") as string
-    const token = formData.get("token") as string
-
-    const validatedFields = NewPasswordSchema.safeParse({ password, token })
-
-    if (!validatedFields.success) {
-        return { error: "Invalid password or token" }
-    }
-
-    const existingToken = await prisma.verificationToken.findUnique({
-        where: { token },
+    const password = Password.safeParse(formData.get("password"))
+    const token = z.string().regex(/^[a-f0-9]{64}$/).safeParse(formData.get("token"))
+    if (!password.success || !token.success) return { error: "Invalid link or password. Use at least 12 characters." }
+    const hash = hashResetToken(token.data)
+    const hashedPassword = await bcrypt.hash(password.data, 12)
+    return prisma.$transaction(async tx => {
+        const record = await tx.verificationToken.findFirst({ where: { token: hash, type: "PASSWORD_RESET", expires: { gt: new Date() } } })
+        if (!record) return { error: "Invalid or expired reset link" }
+        await tx.$queryRaw`SELECT id FROM "User" WHERE email = ${record.identifier} FOR UPDATE`
+        const deleted = await tx.verificationToken.deleteMany({ where: { token: hash, type: "PASSWORD_RESET", expires: { gt: new Date() } } })
+        if (deleted.count !== 1) return { error: "Invalid or expired reset link" }
+        await tx.user.update({ where: { email: record.identifier }, data: { password: hashedPassword, sessionVersion: { increment: 1 } } })
+        await tx.verificationToken.deleteMany({ where: { identifier: record.identifier, type: "PASSWORD_RESET" } })
+        return { success: "Password updated successfully." }
     })
-
-    if (!existingToken) {
-        return { error: "Invalid token" }
-    }
-
-    const hasExpired = new Date(existingToken.expires) < new Date()
-    if (hasExpired) {
-        return { error: "Token has expired" }
-    }
-
-    const existingUser = await prisma.user.findUnique({
-        where: { email: existingToken.identifier },
-    })
-
-    if (!existingUser) {
-        return { error: "Email does not exist" }
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10)
-
-    await prisma.user.update({
-        where: { id: existingUser.id },
-        data: { password: hashedPassword },
-    })
-
-    await prisma.verificationToken.delete({
-        where: { token },
-    })
-
-    return { success: "Password updated successfully!" }
 }
+

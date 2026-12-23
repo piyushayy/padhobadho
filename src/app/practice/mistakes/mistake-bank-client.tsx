@@ -28,16 +28,20 @@ export default function MistakeBankClient({ initialMistakes }: MistakeBankClient
     const [mistakes, setMistakes] = useState(initialMistakes)
     const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null)
     const [selectedOption, setSelectedOption] = useState<number | null>(null)
-    const [reviewedResults, setReviewedResults] = useState<Record<string, { isCorrect: boolean }>>({})
+    const [reviewedResults, setReviewedResults] = useState<Record<string, { isCorrect: boolean; correctOption: number; explanation: string | null }>>({})
+    const [pending, setPending] = useState(false)
 
     const handleAnswerTest = async (question: MistakeQuestion, optionIdx: number) => {
+        if (pending) return
+        setPending(true)
         setSelectedOption(optionIdx)
-        const isRight = optionIdx === question.correctOption
-        setReviewedResults((prev) => ({ ...prev, [question.id]: { isCorrect: isRight } }))
+        let result
+        try { result = await resolveMistake(question.id, optionIdx) } catch { toast.error("Unable to save. Try again."); return } finally { setPending(false) }
+        const isRight = result.isCorrect
+        setReviewedResults((prev) => ({ ...prev, [question.id]: result }))
 
         if (isRight) {
             toast.success("Correct! Mistake mastered and cleared.")
-            await resolveMistake(question.id)
             setTimeout(() => {
                 setMistakes((prev) => prev.filter((m) => m.id !== question.id))
                 setActiveQuestionId(null)
@@ -71,7 +75,7 @@ export default function MistakeBankClient({ initialMistakes }: MistakeBankClient
                     </div>
                     <h3 className="text-2xl font-bold font-serif text-foreground">Mistake Bank is Empty!</h3>
                     <p className="text-muted-foreground text-sm max-w-md mx-auto">
-                        Incredible work. You have mastered every question you previously struggled with. Keep practicing new topics!
+                        No incorrect answers are currently recorded. Keep practicing new topics.
                     </p>
                     <Link href="/practice" className="inline-block pt-2">
                         <Button className="rounded-xl px-8 h-11">Go to Practice Arena</Button>
@@ -110,6 +114,7 @@ export default function MistakeBankClient({ initialMistakes }: MistakeBankClient
                                             onClick={() => {
                                                 setActiveQuestionId(item.id)
                                                 setSelectedOption(null)
+                                                setReviewedResults(prev => { const next = { ...prev }; delete next[item.id]; return next })
                                             }}
                                             className="rounded-xl gap-2 h-10 px-5 text-xs font-bold"
                                         >
@@ -129,7 +134,7 @@ export default function MistakeBankClient({ initialMistakes }: MistakeBankClient
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                             {item.options.map((opt, optIdx) => {
                                                 const isSelected = selectedOption === optIdx
-                                                const isRight = optIdx === item.correctOption
+                                                const isRight = optIdx === reviewState?.correctOption
                                                 let btnClass = "border-border bg-background hover:bg-muted/40 text-foreground"
 
                                                 if (reviewState) {
@@ -141,7 +146,7 @@ export default function MistakeBankClient({ initialMistakes }: MistakeBankClient
                                                     <button
                                                         key={optIdx}
                                                         onClick={() => handleAnswerTest(item, optIdx)}
-                                                        disabled={!!reviewState}
+                                                        disabled={!!reviewState || pending}
                                                         className={`p-3.5 rounded-xl border text-left text-sm flex items-center gap-3 transition-colors ${btnClass}`}
                                                     >
                                                         <span className="w-6 h-6 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0">
@@ -153,6 +158,7 @@ export default function MistakeBankClient({ initialMistakes }: MistakeBankClient
                                             })}
                                         </div>
 
+                                        {reviewState?.explanation && <p className="text-sm text-muted-foreground">{reviewState.explanation}</p>}
                                         <div className="flex justify-end pt-2">
                                             <Button
                                                 variant="ghost"

@@ -55,14 +55,14 @@ async function MockTestContent() {
                         Simulate the <br /> <span className="text-primary italic border-b-8 border-primary/10 pb-2">Real Exam.</span>
                     </h1>
                     <p className="text-xl text-muted-foreground font-medium max-w-lg leading-relaxed">
-                        45 minutes. 40-50 questions. Real CUET (+5/-1) marking system. This is the ultimate test of your preparation.
+                        Timed subject practice: up to 40 questions, 45 minutes, +5 for correct and -1 for incorrect answers. Not an official exam paper.
                     </p>
 
                     <div className="space-y-4 pt-4">
                         {[
                             { icon: <Clock className="w-5 h-5 text-primary" />, text: "45 Minutes strict countdown" },
                             { icon: <ShieldAlert className="w-5 h-5 text-primary" />, text: "Strict +5/-1 marking logic" },
-                            { icon: <FileText className="w-5 h-5 text-primary" />, text: "Exam-accurate difficulty" },
+                            { icon: <FileText className="w-5 h-5 text-primary" />, text: "Question review after submission" },
                         ].map((rule, i) => (
                             <div key={i} className="flex items-center gap-4 text-foreground font-bold">
                                 <div className="w-12 h-12 bg-accent rounded-2xl flex items-center justify-center">

@@ -80,7 +80,7 @@ export function WeeklyQuestCard({ quest: initialQuest, freeze: initialFreeze, cu
                 <div className="space-y-3">
                     <div className="flex items-baseline justify-between">
                         <h3 className="text-2xl font-serif font-black tracking-tight text-foreground">
-                            Solve {quest.target} Questions this Week
+                            Answer {quest.target} distinct questions this week
                         </h3>
                         <span className="text-sm font-black font-mono text-foreground">
                             {quest.solvedThisWeek} / {quest.target} Qs
@@ -141,7 +141,7 @@ export function WeeklyQuestCard({ quest: initialQuest, freeze: initialFreeze, cu
                                 ? "bg-cyan-500/10 text-cyan-500 border border-cyan-500/20"
                                 : "bg-primary/10 text-primary"
                     }`}>
-                        {freeze.usedThisWeek ? "Used this week" : freeze.equipped ? "Active • 1/1" : "Available"}
+                        {freeze.usedThisWeek ? "Used this week" : freeze.equipped ? "Active • 1/1" : "Unavailable"}
                     </span>
                 </div>
 
@@ -152,13 +152,13 @@ export function WeeklyQuestCard({ quest: initialQuest, freeze: initialFreeze, cu
                     <p className="text-xs text-muted-foreground leading-relaxed">
                         {freeze.usedThisWeek
                             ? "Protected your streak this week! Resets next Monday with a fresh freeze."
-                            : "Equipped automatically. If life gets busy and you miss a day, your streak will not reset to 1."}
+                            : "Streak protection is not available yet. Keep practicing on consecutive days."}
                     </p>
                 </div>
 
                 <div className="pt-2 border-t border-border/40 flex items-center justify-between text-xs font-bold text-muted-foreground">
                     <span>Flame: {currentStreak} Days 🔥</span>
-                    {!freeze.equipped && !freeze.usedThisWeek && (
+                    {freeze.available > 0 && !freeze.equipped && !freeze.usedThisWeek && (
                         <button
                             onClick={handleEquipFreeze}
                             disabled={isEquipping}

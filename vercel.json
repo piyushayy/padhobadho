@@ -1,5 +1,10 @@
 {
-    "version": 2,
-    "framework": "nextjs",
-    "buildCommand": "npx prisma generate && next build"
+  "version": 2,
+  "framework": "nextjs",
+  "buildCommand": "npx prisma generate && next build",
+  "git": {
+    "deploymentEnabled": {
+      "internal-relaunch-verification": false
+    }
+  }
 }

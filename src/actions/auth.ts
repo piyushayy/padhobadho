@@ -9,20 +9,14 @@ import { AuthError } from "next-auth"
 import { rateLimit } from "@/lib/rate-limit"
 
 const SignUpSchema = z.object({
-    name: z.string().min(2, "Name must be at least 2 characters"),
-    email: z.string().email("Invalid email address"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
+    name: z.string().trim().min(2, "Name must be at least 2 characters").max(100),
+    email: z.string().trim().toLowerCase().email("Invalid email address").max(254),
+    password: z.string().min(12, "Password must be at least 12 characters").refine(value => Buffer.byteLength(value, "utf8") <= 72, "Password is too long"),
 })
 
 export async function login(formData: FormData) {
     const email = formData.get("email") as string
     const password = formData.get("password") as string
-
-    // Rate limit based on email to prevent brute force
-    const limit = rateLimit(email, { windowMs: 60 * 1000, max: 5 })
-    if (!limit.success) {
-        return { error: "Too many login attempts. Please try again later." }
-    }
 
     try {
         await signIn("credentials", {
@@ -60,21 +54,23 @@ export async function signUp(formData: FormData) {
     if (!validatedFields.success) {
         return { error: validatedFields.error.flatten().fieldErrors }
     }
+    const normalized = validatedFields.data
+    if (!(await rateLimit("signup:" + normalized.email, { windowMs: 3600000, max: 3 })).success) return { error: "Please try again later." }
 
     const existingUser = await prisma.user.findUnique({
-        where: { email },
+        where: { email: normalized.email },
     })
 
     if (existingUser) {
         return { error: "User already exists with this email" }
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10)
+    const hashedPassword = await bcrypt.hash(normalized.password, 12)
 
     await prisma.user.create({
         data: {
-            name,
-            email,
+            name: normalized.name,
+            email: normalized.email,
             password: hashedPassword,
         },
     })

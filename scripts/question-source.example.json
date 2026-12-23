@@ -1,0 +1,12 @@
+{
+  "subject": "Computer Science",
+  "topic": "Data Structures",
+  "difficulty": "EASY",
+  "url": "https://example.invalid/padhobadho-original-demo",
+  "permission": "Original PadhoBadho demonstration questions (local test fixture)",
+  "block": "mcq",
+  "question": "question-text",
+  "option": "option",
+  "answer": "answer-key",
+  "explanation": "explanation"
+}

@@ -132,7 +132,7 @@ export function AppHeader({ user, allExams, userName, userInitials }: AppHeaderP
                                         <NavLink href="/mock-test" icon={Zap} label="Mock Tests" onClick={() => setIsMobileMenuOpen(false)} />
                                         <NavLink href="/resources" icon={Library} label="Library" onClick={() => setIsMobileMenuOpen(false)} />
                                         <NavLink href="/community" icon={MessageSquare} label="Community" onClick={() => setIsMobileMenuOpen(false)} />
-                                        <NavLink href="/leaderboard" icon={Trophy} label="Ranking" onClick={() => setIsMobileMenuOpen(false)} />
+
                                         <NavLink href="/analytics" icon={Target} label="Analytics" onClick={() => setIsMobileMenuOpen(false)} />
                                         <NavLink href="/achievements" icon={Star} label="Badges" onClick={() => setIsMobileMenuOpen(false)} />
                                     </nav>

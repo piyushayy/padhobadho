@@ -1,26 +1,16 @@
 import { auth } from "@/auth"
-import { redirect } from "next/navigation"
-import { getBattleQuestions } from "@/actions/battle"
-import { BattleClient } from "./battle-client"
 import AppLayout from "@/components/app-layout"
+import Link from "next/link"
 
-export const metadata = {
-    title: "1v1 Battle Arena | PadhoBadho",
-    description: "Challenge other aspirants across India to a 1v1 rapid-fire conceptual sprint. 5 questions, winner takes +100 XP.",
-}
+export const metadata = { title: "Peer battles | PadhoBadho" }
 
-export default async function BattlePage() {
+export default async function Page() {
     const session = await auth()
-    if (!session?.user?.id) redirect("/auth/sign-in?callbackUrl=/battle")
-
-    const questions = await getBattleQuestions()
-    const userName = session.user.name || "Aspirant"
-
-    return (
-        <AppLayout session={session}>
-            <div className="min-h-screen py-8">
-                <BattleClient questions={questions} userName={userName} />
-            </div>
-        </AppLayout>
-    )
+    return <AppLayout session={session}>
+        <section className="mx-auto max-w-xl py-16 space-y-5">
+            <h1 className="text-3xl font-semibold">Peer battles</h1>
+            <p className="text-muted-foreground">Live matchmaking and verified competitive scores are not available yet. You can still attempt timed subject practice.</p>
+            <Link href="/mock-test" className="inline-block rounded-xl bg-primary text-primary-foreground px-5 py-3">Browse mock tests</Link>
+        </section>
+    </AppLayout>
 }

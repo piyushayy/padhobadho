@@ -1,28 +1,17 @@
-# Launch Readiness & User Availability Plan
+# Launch readiness
 
-## 1. Deployment & Infrastructure
-- [x] **Database Connection:** Verified `DATABASE_URL` uses the correct Neon connection string.
-- [x] **Build Verification:** `npm run build` passes locally.
-- [ ] **Vercel Env Vars:** **CRITICAL:** You must update the `DATABASE_URL` in your Vercel project settings to match the one in your local `.env` file (the `neondb_owner` one).
-- [ ] **Redeploy:** Trigger a new deployment on Vercel after updating the variable.
+**Verification only: not approved for production.**
 
-## 2. User Support & Feedback (Priority: High)
-*Currently, if a user faces an issue, they have no way to report it.*
-- [ ] **Feedback Widget:** Add a visible "Feedback" or "Help" button in the sidebar or as a floating action button.
-- [ ] **Support Email:** Ensure a support email is visible on the landing page or footer.
+This branch is intended for build and test review with a disposable PostgreSQL database. Automatic Vercel deployment of the internal verification branch is disabled.
 
-## 3. Analytics & Monitoring
-- [ ] **Vercel Analytics:** Enable this in the Vercel dashboard to see visitor counts and page views.
-- [ ] **Vercel Speed Insights:** Enable to track performance (Core Web Vitals).
+## Release gates
 
-## 4. Legal & Trust
-- [ ] **Privacy Policy:** content is present in `/privacy`.
-- [ ] **Terms of Service:** Ensure `/terms` exists or is covered.
+- [ ] Dependencies, Prisma schema/client, strict TypeScript, lint and production build
+- [ ] Desktop/mobile E2E and multi-account authorization tests
+- [ ] Dependency and secret scans
+- [ ] Reviewed content, exam blueprint and accessible UI
+- [ ] Staging database migration, backup/restore and rollback rehearsal
+- [ ] Authentication, email, monitoring and support smoke tests
+- [ ] Explicit production release approval
 
-## 5. SEO & Discovery
-- [x] **Sitemap:** `sitemap.ts` is configured.
-- [ ] **Metadata:** Ensure `layout.tsx` has a descriptive `title` and `description` (Social OpenGraph tags).
-
-## 6. Community & Growth
-- [ ] **Invite System:** Simple "Share with friends" button.
-- [ ] **Discord/Telegram:** Link to a community server if you have one.
+Do not merge or deploy without reviewing the gates. The additive upgrade proposal must be compared against the deployed schema and tested on a staging clone before production use.

@@ -19,13 +19,12 @@ export function ShareCard({
     subtitle = "PadhoBadho 100% Free Learning",
     score,
     accuracy,
-    percentile = 85,
     shareUrl = "https://padhobadho.com/practice",
     className = ""
 }: ShareCardProps) {
     const [copied, setCopied] = useState(false)
 
-    const shareText = `🎯 I scored ${score} ${accuracy ? `(${accuracy}% accuracy)` : ""} on ${title} on PadhoBadho! 🔥\nCan you beat my score? Attempt 100% free entrance exam practice & mocks here: ${shareUrl}`
+    const shareText = `🎯 I scored ${score} ${accuracy !== undefined ? `(${accuracy}% accuracy)` : ""} on ${title} on PadhoBadho! 🔥\nCan you beat my score? Attempt 100% free entrance exam practice & mocks here: ${shareUrl}`
 
     async function handleCopy() {
         try {
@@ -63,13 +62,9 @@ export function ShareCard({
                         PB
                     </span>
                     <div>
-                        <p className="text-[10px] font-black uppercase tracking-widest text-primary leading-tight">Official Scorecard</p>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-primary leading-tight">Practice scorecard</p>
                         <p className="text-xs text-muted-foreground font-semibold">{subtitle}</p>
                     </div>
-                </div>
-
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-widest">
-                    <Sparkles size={11} /> Top {100 - Number(percentile || 85)}% Tier
                 </div>
             </div>
 
@@ -86,9 +81,6 @@ export function ShareCard({
                         </span>
                     )}
                 </div>
-                <p className="text-xs font-bold text-muted-foreground">
-                    ⚡ Faster & more accurate than {percentile}% of aspirants in India
-                </p>
             </div>
 
             {/* Share Action Buttons */}

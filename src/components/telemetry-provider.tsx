@@ -2,9 +2,13 @@
 
 import { useEffect } from "react"
 import Script from "next/script"
+import { usePathname } from "next/navigation"
 
 export default function TelemetryProvider() {
+    const pathname = usePathname()
+    const enabled = process.env.NEXT_PUBLIC_ENABLE_TELEMETRY === "true" && !pathname.startsWith("/auth")
     useEffect(() => {
+        if (!enabled) return
         // Global error & unhandled promise rejection handler
         const handleError = (event: ErrorEvent) => {
             if (process.env.NODE_ENV === "production") {
@@ -32,8 +36,9 @@ export default function TelemetryProvider() {
             window.removeEventListener("error", handleError)
             window.removeEventListener("unhandledrejection", handleRejection)
         }
-    }, [])
+    }, [enabled])
 
+    if (!enabled) return null
     return (
         <>
             {/* Vercel Web Analytics & Speed Insights CDN script (runs only if deployed on Vercel or configured) */}

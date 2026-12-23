@@ -1,16 +1,18 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { motion } from "framer-motion"
 import { MoveRight, Loader2, ArrowLeft, Chrome } from "lucide-react"
 import { signUp } from "@/actions/auth"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
-import { signIn } from "next-auth/react"
+import { signIn, getProviders } from "next-auth/react"
 
 export default function SignUpPage() {
     const [isLoading, setIsLoading] = useState(false)
+    const [googleAvailable, setGoogleAvailable] = useState(false)
+    useEffect(() => { void getProviders().then(providers => setGoogleAvailable(!!providers?.google)).catch(() => {}) }, [])
     const router = useRouter()
 
     const handleSignUp = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -57,6 +59,7 @@ export default function SignUpPage() {
                         Start preparing the right way.
                     </p>
 
+                    {googleAvailable && <>
                     <button
                         type="button"
                         onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
@@ -68,6 +71,7 @@ export default function SignUpPage() {
                     <div className="text-center text-xs text-muted-foreground mb-6">
                         OR CONTINUE WITH EMAIL
                     </div>
+                    </>}
 
                     <form onSubmit={handleSignUp} className="space-y-4">
                         <input
@@ -85,6 +89,7 @@ export default function SignUpPage() {
                         />
                         <input
                             name="password"
+                            minLength={12}
                             type="password"
                             required
                             placeholder="Password"

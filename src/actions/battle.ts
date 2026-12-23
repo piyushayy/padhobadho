@@ -71,36 +71,5 @@ export async function submitBattleResult(data: {
     opponentScore: number
     timeSpent: number
 }) {
-    const session = await auth()
-    if (!session?.user?.id) return { error: "Unauthorized" }
-
-    const isWinner = data.userScore > data.opponentScore
-    const isTie = data.userScore === data.opponentScore
-    const xpReward = isWinner ? 100 : isTie ? 50 : 25
-
-    try {
-        await prisma.user.update({
-            where: { id: session.user.id },
-            data: {
-                xp: { increment: xpReward }
-            }
-        })
-    } catch {
-        // Offline db safe
-    }
-
-    revalidatePath("/dashboard")
-    revalidatePath("/leaderboard")
-
-    return {
-        success: true,
-        isWinner,
-        isTie,
-        xpReward,
-        message: isWinner
-            ? "🏆 VICTORY! You cooked your opponent in the sprint."
-            : isTie
-                ? "🤝 TIED! A closely matched battle of minds."
-                : "⚡ Good fight! Review your concepts to win the rematch."
-    }
+    return { success: false, error: "Ranked battles are not available.", isWinner: false, isTie: false, xpReward: 0, message: "Ranked battles are not available." }
 }

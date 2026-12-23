@@ -3,66 +3,16 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
+import { csvRows } from "@/lib/csv-export.mjs"
 
-export async function bulkUploadQuestions(data: any[]) {
-    const session = await auth()
-    if (session?.user?.role !== "ADMIN") {
-        throw new Error("Unauthorized")
-    }
+const QuestionInput = z.object({ content: z.string().trim().min(5).max(20000), options: z.array(z.string().trim().min(1).max(10000)).min(2).max(8), correctOption: z.number().int().min(0), difficulty: z.enum(["EASY", "MEDIUM", "HARD"]), explanation: z.string().max(30000).optional() }).refine(q => q.correctOption < q.options.length && new Set(q.options.map(o => o.toLowerCase())).size === q.options.length)
 
-    // Expecting data in format:
-    // { subject: "Physics", topic: "Kinematics", content: "...", options: ["A", "B", "C", "D"], correctOption: 0, difficulty: "EASY" }
-
-    const results = {
-        success: 0,
-        failed: 0,
-        errors: [] as string[]
-    }
-
-    for (const item of data) {
-        try {
-            // Find or create subject
-            let subject = await prisma.subject.findUnique({
-                where: { name: item.subject }
-            })
-            if (!subject) {
-                subject = await prisma.subject.create({
-                    data: { name: item.subject, description: `${item.subject} for CUET` }
-                })
-            }
-
-            // Find or create topic
-            let topic = await prisma.topic.findFirst({
-                where: { name: item.topic, subjectId: subject.id }
-            })
-            if (!topic) {
-                topic = await prisma.topic.create({
-                    data: { name: item.topic, subjectId: subject.id }
-                })
-            }
-
-            // Create question
-            await prisma.question.create({
-                data: {
-                    content: item.content,
-                    options: item.options,
-                    correctOption: item.correctOption,
-                    difficulty: item.difficulty || "MEDIUM",
-                    subjectId: subject.id,
-                    topicId: topic.id,
-                    explanation: item.explanation,
-                    pyqYear: item.pyqYear
-                }
-            })
-            results.success++
-        } catch (err: any) {
-            results.failed++
-            results.errors.push(`Error on question "${item.content.substring(0, 20)}...": ${err.message}`)
-        }
-    }
-
-    revalidatePath("/admin/questions")
-    return results
+async function validateQuestion(data: { subjectId: string; topicId: string }) {
+    const input = QuestionInput.parse(data)
+    const taxonomy = z.object({ subjectId: z.string().min(1), topicId: z.string().min(1) }).parse(data)
+    if (!await prisma.topic.findFirst({ where: { id: taxonomy.topicId, subjectId: taxonomy.subjectId } })) throw new Error("Invalid subject/topic")
+    return { ...input, ...taxonomy }
 }
 
 export async function createQuestionSingle(data: {
@@ -77,9 +27,8 @@ export async function createQuestionSingle(data: {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
 
-    await prisma.question.create({
-        data
-    })
+    const question = await validateQuestion(data)
+    await prisma.question.create({ data: question })
 
     revalidatePath("/admin/questions")
     return { success: true }
@@ -97,9 +46,11 @@ export async function updateQuestion(id: string, data: {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
 
+    const question = await validateQuestion(data)
+    if (await prisma.sessionQuestion.count({ where: { questionId: id } }) || await prisma.dailyChallengeAttempt.count({ where: { questionId: id } }) || await prisma.userQuestionHistory.count({ where: { questionId: id } })) throw new Error("This question has attempt history. Create a corrected version instead.")
     await prisma.question.update({
         where: { id },
-        data
+        data: { ...question, reviewedAt: null, reviewedById: null }
     })
 
     revalidatePath("/admin/questions")
@@ -135,16 +86,16 @@ export async function getAdminDashboardData() {
         })
     )
 
-    const premiumCount = await prisma.user.count({ where: { isPremium: true } })
-    const revenue = premiumCount * 499 // Assuming ₹499 price
+    const completedMocks = await prisma.mockSession.count({ where: { completed: true } })
 
     const engagement = await prisma.sessionQuestion.count({
         where: {
-            createdAt: { gte: last7Days[0] }
+            isCorrect: { not: null },
+            OR: [{ answeredAt: { gte: last7Days[0] } }, { answeredAt: null, createdAt: { gte: last7Days[0] } }]
         }
     })
 
-    return { growth, revenue, engagement }
+    return { growth, completedMocks, engagement }
 }
 
 export async function exportStudentsCSV() {
@@ -164,9 +115,7 @@ export async function exportStudentsCSV() {
     })
 
     const header = "Name,Email,Stream,Target Uni,Is Elite,Joined At\n"
-    const rows = students.map(s => (
-        `${s.name},${s.email},${s.stream || 'N/A'},${s.targetUniversity || 'N/A'},${s.isPremium},${s.createdAt.toISOString()}`
-    )).join("\n")
+    const rows = csvRows(students.map(s => [s.name, s.email, s.stream || "N/A", s.targetUniversity || "N/A", s.isPremium, s.createdAt.toISOString()]))
 
     return header + rows
 }
@@ -253,6 +202,9 @@ export async function uploadResource(data: {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
 
+    const url = new URL(data.url)
+    if (!["https:", "http:"].includes(url.protocol)) throw new Error("Invalid resource URL")
+    if (data.topicId && !await prisma.topic.findFirst({ where: { id: data.topicId, subjectId: data.subjectId } })) throw new Error("Topic must belong to subject")
     const resource = await prisma.resource.create({
         data: {
             title: data.title,
@@ -284,15 +236,7 @@ export async function deleteQuestion(id: string) {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
 
-    // Manually cleanup dependencies to ensure deletion works even without DB cascade
-    await prisma.userQuestionHistory.deleteMany({
-        where: { questionId: id }
-    })
-
-    await prisma.sessionQuestion.deleteMany({
-        where: { questionId: id }
-    })
-
+    // Foreign keys protect student history.
     await prisma.question.delete({
         where: { id }
     })
@@ -304,104 +248,19 @@ export async function deleteQuestion(id: string) {
 export async function deleteSubject(id: string) {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
-
-    try {
-        // 1. Delete all dependencies for all questions in this subject
-        const questions = await prisma.question.findMany({
-            where: { subjectId: id },
-            select: { id: true }
-        })
-        const questionIds = questions.map(q => q.id)
-
-        if (questionIds.length > 0) {
-            await prisma.userQuestionHistory.deleteMany({
-                where: { questionId: { in: questionIds } }
-            })
-            await prisma.sessionQuestion.deleteMany({
-                where: { questionId: { in: questionIds } }
-            })
-        }
-
-        // 2. Delete entries in UserPerformanceSummary
-        await prisma.userPerformanceSummary.deleteMany({
-            where: { subjectId: id }
-        })
-
-        // 3. Delete resources and topics
-        await prisma.resource.deleteMany({
-            where: { subjectId: id }
-        })
-
-        // 4. Delete sessions associated with the subject
-        await prisma.mockSession.deleteMany({
-            where: { subjectId: id }
-        })
-
-        await prisma.practiceSession.deleteMany({
-            where: { subjectId: id }
-        })
-
-        // 5. Delete questions and topics
-        await prisma.question.deleteMany({
-            where: { subjectId: id }
-        })
-        await prisma.topic.deleteMany({
-            where: { subjectId: id }
-        })
-
-        // 6. Finally delete the subject
-        await prisma.subject.delete({
-            where: { id }
-        })
-
-        revalidatePath("/admin/subjects")
-        revalidatePath("/practice")
-        revalidatePath("/dashboard")
-        return { success: true }
-    } catch (error: any) {
-        console.error("Delete Subject Error:", error)
-        throw new Error(`Failed to delete subject: ${error.message}`)
-    }
+    if (await prisma.practiceSession.count({ where: { subjectId: id } })) throw new Error("Subject has practice history")
+    await prisma.subject.delete({ where: { id } })
+    revalidatePath("/admin/subjects")
+    return { success: true }
 }
 
 export async function deleteTopic(id: string) {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
-
-    try {
-        // 1. Handle question dependencies first
-        const questions = await prisma.question.findMany({
-            where: { topicId: id },
-            select: { id: true }
-        })
-        const questionIds = questions.map(q => q.id)
-
-        if (questionIds.length > 0) {
-            await prisma.userQuestionHistory.deleteMany({
-                where: { questionId: { in: questionIds } }
-            })
-            await prisma.sessionQuestion.deleteMany({
-                where: { questionId: { in: questionIds } }
-            })
-        }
-
-        // 2. Delete questions, resources, and finally topic
-        await prisma.question.deleteMany({
-            where: { topicId: id }
-        })
-        await prisma.resource.deleteMany({
-            where: { topicId: id }
-        })
-        await prisma.topic.delete({
-            where: { id }
-        })
-
-        revalidatePath("/admin/subjects")
-        return { success: true }
-    } catch (error: any) {
-        console.error("Delete Topic Error:", error)
-        throw new Error(`Failed to delete topic: ${error.message}`)
-    }
+    if (await prisma.practiceSession.count({ where: { topicId: id } })) throw new Error("Topic has practice history")
+    await prisma.topic.delete({ where: { id } })
+    revalidatePath("/admin/subjects")
+    return { success: true }
 }
 
 export async function createSubject(data: { name: string, description?: string, courseIds?: string[] }) {
@@ -438,8 +297,20 @@ export async function deleteUser(id: string) {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
 
-    await prisma.user.delete({
-        where: { id }
+    await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${id} FOR UPDATE`
+        const user = await tx.user.findFirst({ where: { id, role: "STUDENT" }, select: { email: true, _count: { select: { discussions: true, comments: true } } } })
+        if (!user) throw new Error("Student not found")
+        if (user._count.discussions || user._count.comments) throw new Error("Account has community content. Review and anonymize it before deletion.")
+        await tx.sessionQuestion.deleteMany({ where: { OR: [{ practiceSession: { userId: id } }, { mockSession: { userId: id } }] } })
+        await tx.userQuestionHistory.deleteMany({ where: { userId: id } })
+        await tx.practiceSession.deleteMany({ where: { userId: id } })
+        await tx.mockSession.deleteMany({ where: { userId: id } })
+        await tx.userPerformanceSummary.deleteMany({ where: { userId: id } })
+        await tx.userAchievement.deleteMany({ where: { userId: id } })
+        await tx.feedback.deleteMany({ where: { userId: id } })
+        if (user.email) await tx.verificationToken.deleteMany({ where: { identifier: user.email } })
+        await tx.user.delete({ where: { id } })
     })
 
     revalidatePath("/admin/students")
@@ -450,30 +321,18 @@ export async function resetUserProgress(id: string) {
     const session = await auth()
     if (session?.user?.role !== "ADMIN") throw new Error("Unauthorized")
 
-    // Delete all progress related data
-    await prisma.userQuestionHistory.deleteMany({ where: { userId: id } })
-    await prisma.sessionQuestion.deleteMany({
-        where: {
-            OR: [
-                { practiceSession: { userId: id } },
-                { mockSession: { userId: id } }
-            ]
-        }
-    })
-    await prisma.practiceSession.deleteMany({ where: { userId: id } })
-    await prisma.mockSession.deleteMany({ where: { userId: id } })
-    await prisma.userPerformanceSummary.deleteMany({ where: { userId: id } })
-
-    // Reset stats on user object
-    await prisma.user.update({
-        where: { id },
-        data: {
-            xp: 0,
-            level: 1,
-            currentStreak: 0,
-            longestStreak: 0,
-            onboardingCompleted: true // Keep them onboarded
-        }
+    await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${id} FOR UPDATE`
+        if (!await tx.user.findFirst({ where: { id, role: "STUDENT" }, select: { id: true } })) throw new Error("Student not found")
+        await tx.userQuestionHistory.deleteMany({ where: { userId: id } })
+        await tx.sessionQuestion.deleteMany({ where: { OR: [{ practiceSession: { userId: id } }, { mockSession: { userId: id } }] } })
+        await tx.practiceSession.deleteMany({ where: { userId: id } })
+        await tx.mockSession.deleteMany({ where: { userId: id } })
+        await tx.userPerformanceSummary.deleteMany({ where: { userId: id } })
+        await tx.userAchievement.deleteMany({ where: { userId: id } })
+        await tx.rewardEvent.deleteMany({ where: { userId: id } })
+        await tx.dailyChallengeAttempt.deleteMany({ where: { userId: id } })
+        await tx.user.update({ where: { id }, data: { xp: 0, level: 1, currentStreak: 0, longestStreak: 0, lastActiveDate: null } })
     })
 
     revalidatePath("/admin/students")
@@ -491,9 +350,7 @@ export async function exportSubjectPopularityCSV() {
     })
 
     const header = "Subject,Total Students,Total Questions\n"
-    const rows = subjects.map(s => (
-        `${s.name},${s._count.students},${s._count.questions}`
-    )).join("\n")
+    const rows = csvRows(subjects.map(s => [s.name, s._count.students, s._count.questions]))
 
     return header + rows
 }
@@ -510,9 +367,7 @@ export async function exportAccuracyAnalyticsCSV() {
     })
 
     const header = "Student,Email,Subject,Accuracy (%)\n"
-    const rows = performance.map(p => (
-        `${p.user.name ?? 'Anonymous'},${p.user.email},${p.subject.name},${(p.totalAccuracy * 100).toFixed(2)}`
-    )).join("\n")
+    const rows = csvRows(performance.map(p => [p.user.name ?? "Anonymous", p.user.email, p.subject.name, p.totalAccuracy.toFixed(2)]))
 
     return header + rows
 }

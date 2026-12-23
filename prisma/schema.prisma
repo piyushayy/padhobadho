@@ -17,6 +17,7 @@ model User {
   phoneVerified       DateTime?
   image               String?
   password            String?
+  sessionVersion      Int                      @default(0)
   role                UserRole                 @default(STUDENT)
   isPremium           Boolean                  @default(false)
   createdAt           DateTime                 @default(now())
@@ -54,6 +55,8 @@ model User {
   feedback            Feedback[]
   discussions         Discussion[]
   comments            Comment[]
+  rewards             RewardEvent[]
+  dailyAttempts       DailyChallengeAttempt[]
 
   @@index([xp(sort: Desc)])
   @@index([role])
@@ -94,6 +97,14 @@ model VerificationToken {
   type       VerificationType @default(EMAIL)
 
   @@unique([identifier, token])
+}
+
+model RateLimitBucket {
+  key       String
+  window    DateTime
+  count     Int      @default(1)
+  @@id([key, window])
+  @@index([window])
 }
 
 model Exam {
@@ -155,12 +166,17 @@ model Question {
   subjectId        String
   topicId          String
   pyqYear          Int?
+  sourceUrl        String?
+  sourcePermission String?
+  reviewedAt       DateTime?
+  reviewedById     String?
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
   subject          Subject               @relation(fields: [subjectId], references: [id])
   topic            Topic                 @relation(fields: [topicId], references: [id])
   sessionQuestions SessionQuestion[]
   history          UserQuestionHistory[]
+  dailyAttempts    DailyChallengeAttempt[]
 }
 
 model PracticeSession {
@@ -186,6 +202,9 @@ model MockSession {
   score     Int               @default(0)
   accuracy  Float             @default(0)
   completed Boolean           @default(false)
+  durationSeconds Int         @default(2700)
+  correctMark Int             @default(5)
+  incorrectMark Int           @default(-1)
   subject   Subject           @relation(fields: [subjectId], references: [id])
   user      User              @relation(fields: [userId], references: [id])
   questions SessionQuestion[]
@@ -200,9 +219,17 @@ model SessionQuestion {
   isCorrect         Boolean?
   timeSpent         Int?             @default(0)
   createdAt         DateTime         @default(now())
+  // New attempts retain a fixed paper, including the original answer key.
+  questionSnapshot  Json?
+  position          Int?
+  markedForReview   Boolean          @default(false)
+  answeredAt        DateTime?
   mockSession       MockSession?     @relation(fields: [mockSessionId], references: [id])
   practiceSession   PracticeSession? @relation(fields: [practiceSessionId], references: [id])
   question          Question         @relation(fields: [questionId], references: [id])
+
+  @@index([mockSessionId, position])
+  @@index([practiceSessionId, questionId])
 }
 
 model UserQuestionHistory {
@@ -335,4 +362,25 @@ model Comment {
   
   user         User       @relation(fields: [userId], references: [id])
   discussion   Discussion @relation(fields: [discussionId], references: [id], onDelete: Cascade)
+}
+
+model RewardEvent {
+  userId String
+  key String
+  xp Int
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, key])
+}
+
+model DailyChallengeAttempt {
+  userId String
+  day String
+  questionId String
+  questionSnapshot Json
+  selectedOption Int?
+  answeredAt DateTime?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+  @@id([userId, day])
 }
