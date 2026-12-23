@@ -3,268 +3,159 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import { gradePaper, readSnapshot, snapshotQuestion, timeRemaining, validOption } from "@/lib/assessment.mjs"
+import { Prisma } from "@prisma/client"
 
-/**
- * Initialize or resume an ongoing server-authoritative mock session.
- * Prevents loss of answers if student accidentally refreshes or disconnects.
- */
-export async function initMockSession(subjectId: string) {
+const DURATION = 45 * 60
+
+async function requireStudent() {
     const session = await auth()
     if (!session?.user?.id) throw new Error("Unauthorized")
+    return session.user.id
+}
 
-    try {
-        // Find existing unfinished session started in last 45 minutes
-        const cutoff = new Date(Date.now() - 45 * 60 * 1000)
-        const existingSession = await prisma.mockSession.findFirst({
-            where: {
-                userId: session.user.id,
-                subjectId,
-                completed: false,
-                startTime: { gte: cutoff }
-            },
-            include: {
-                questions: true
-            },
+async function lockStudent(tx: Prisma.TransactionClient, userId: string) {
+    const users = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
+    if (!users.length) throw new Error("Unauthorized")
+}
+
+export async function initMockSession(subjectId: string) {
+    const userId = await requireStudent()
+    if (typeof subjectId !== "string" || !subjectId) throw new Error("Invalid subject")
+
+    return prisma.$transaction(async tx => {
+        await lockStudent(tx, userId)
+        let attempt = await tx.mockSession.findFirst({
+            where: { userId, subjectId, completed: false, questions: { some: { position: { not: null } } } },
+            include: { questions: { orderBy: { position: "asc" } } },
             orderBy: { startTime: "desc" }
         })
 
-        if (existingSession) {
-            const savedAnswers: Record<string, number> = {}
-            existingSession.questions.forEach(q => {
-                if (q.userAnswer !== null && q.userAnswer !== undefined) {
-                    savedAnswers[q.questionId] = q.userAnswer
-                }
+        if (!attempt) {
+            // shortcut: generic subject drill, replace timing/marking with reviewed exam blueprints before claiming an official simulation.
+            const candidates = await tx.question.findMany({
+                where: { subjectId },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                take: 80
             })
-            const elapsed = Math.floor((Date.now() - new Date(existingSession.startTime).getTime()) / 1000)
-            const remaining = Math.max(0, 45 * 60 - elapsed)
+            const assigned = candidates.flatMap(question => {
+                const snapshot = snapshotQuestion(question)
+                return snapshot ? [{ questionId: question.id, questionSnapshot: snapshot }] : []
+            }).slice(0, 40)
+            if (!assigned.length) throw new Error("No valid questions available")
+            attempt = await tx.mockSession.create({
+                data: {
+                    userId, subjectId, durationSeconds: DURATION,
+                    correctMark: 5, incorrectMark: -1,
+                    questions: { create: assigned.map((item, position) => ({ ...item, position })) }
+                },
+                include: { questions: { orderBy: { position: "asc" } } }
+            })
+        }
+
+        const questions = attempt.questions.map(row => {
+            const snapshot = readSnapshot(row.questionSnapshot)
+            if (!snapshot) throw new Error("Assigned paper is unavailable")
             return {
-                sessionId: existingSession.id,
-                savedAnswers,
-                timeLeft: remaining
-            }
-        }
-
-        const newSession = await prisma.mockSession.create({
-            data: {
-                userId: session.user.id,
-                subjectId,
-                score: 0,
-                completed: false
+                id: row.questionId,
+                content: snapshot.content,
+                options: snapshot.options,
+                userAnswer: row.userAnswer,
+                markedForReview: row.markedForReview
             }
         })
-
         return {
-            sessionId: newSession.id,
-            savedAnswers: {},
-            timeLeft: 45 * 60
+            sessionId: attempt.id,
+            questions,
+            deadline: attempt.startTime.getTime() + attempt.durationSeconds * 1000,
+            serverNow: Date.now(),
+            correctMark: attempt.correctMark,
+            incorrectMark: attempt.incorrectMark
         }
-    } catch (error) {
-        // Safe offline / fallback id
-        return {
-            sessionId: `mock_offline_${Date.now()}`,
-            savedAnswers: {},
-            timeLeft: 45 * 60
-        }
-    }
+    })
 }
 
-/**
- * Real-time incremental answer sync (Server-Authoritative).
- * Saves each selected answer immediately as the student answers it.
- */
-export async function recordMockAnswer(
-    sessionId: string,
-    questionId: string,
-    answerIndex: number
-) {
-    const session = await auth()
-    if (!session?.user?.id) return { error: "Unauthorized" }
-
-    if (sessionId.startsWith("mock_offline_")) {
-        return { success: true }
+export async function recordMockAnswer(sessionId: string, questionId: string, answerIndex: number | null, markedForReview: boolean) {
+    const userId = await requireStudent()
+    if (typeof sessionId !== "string" || typeof questionId !== "string" || typeof markedForReview !== "boolean") {
+        throw new Error("Invalid answer")
     }
-
-    try {
-        const question = await prisma.question.findUnique({
-            where: { id: questionId },
-            select: { correctOption: true }
+    return prisma.$transaction(async tx => {
+        await lockStudent(tx, userId)
+        const attempt = await tx.mockSession.findFirst({ where: { id: sessionId, userId, completed: false } })
+        if (!attempt || !timeRemaining(attempt.startTime, attempt.durationSeconds)) throw new Error("Attempt is closed")
+        const row = await tx.sessionQuestion.findFirst({
+            where: { mockSessionId: attempt.id, questionId, position: { not: null } }
         })
-        const isCorrect = question ? question.correctOption === answerIndex : null
-
-        const existing = await prisma.sessionQuestion.findFirst({
-            where: { mockSessionId: sessionId, questionId }
-        })
-
-        if (existing) {
-            await prisma.sessionQuestion.update({
-                where: { id: existing.id },
-                data: { userAnswer: answerIndex, isCorrect }
-            })
-        } else {
-            await prisma.sessionQuestion.create({
-                data: {
-                    mockSessionId: sessionId,
-                    questionId,
-                    userAnswer: answerIndex,
-                    isCorrect
-                }
-            })
+        const question = readSnapshot(row?.questionSnapshot)
+        if (!row || !question || (answerIndex !== null && !validOption(question.options, answerIndex))) {
+            throw new Error("Question or answer does not belong to this attempt")
         }
-
+        await tx.sessionQuestion.update({
+            where: { id: row.id },
+            data: { userAnswer: answerIndex, markedForReview, answeredAt: answerIndex === null ? null : new Date() }
+        })
         return { success: true }
-    } catch (error) {
-        return { success: false }
-    }
+    })
 }
 
-/**
- * Finalizes the mock session, calculates score, and updates stats.
- */
-export async function submitMockTest(
-    subjectId: string,
-    answers: Record<string, number>,
-    timeLeft: number,
-    sessionId?: string
-) {
-    const session = await auth()
-    if (!session?.user?.id) throw new Error("Unauthorized")
+export async function submitMockTest(sessionId: string) {
+    const userId = await requireStudent()
+    if (typeof sessionId !== "string" || !sessionId) throw new Error("Invalid attempt")
 
-    let mockSessionId = sessionId
-
-    // If no existing server-authoritative session provided or it was offline fallback, create one
-    if (!mockSessionId || mockSessionId.startsWith("mock_offline_")) {
-        try {
-            const created = await prisma.mockSession.create({
-                data: {
-                    userId: session.user.id,
-                    subjectId,
-                    timeSpent: (45 * 60) - timeLeft,
-                    score: 0,
-                    completed: false
-                }
-            })
-            mockSessionId = created.id
-        } catch {
-            mockSessionId = `mock_completed_${Date.now()}`
-        }
-    }
-
-    let totalScore = 0
-    let correctCount = 0
-    let incorrectCount = 0
-
-    // Fetch questions to verify answers
-    let questions: any[] = []
-    try {
-        questions = await prisma.question.findMany({
-            where: { id: { in: Object.keys(answers) } }
+    const result = await prisma.$transaction(async tx => {
+        await lockStudent(tx, userId)
+        const attempt = await tx.mockSession.findFirst({
+            where: { id: sessionId, userId },
+            include: { questions: { orderBy: { position: "asc" } } }
         })
-    } catch {}
+        if (!attempt) throw new Error("Attempt not found")
+        if (attempt.completed) return { sessionId: attempt.id, score: attempt.score }
+        if (!attempt.questions.length) throw new Error("No assigned paper found")
 
-    const questionMap = new Map(questions.map(q => [q.id, q]))
-    const sessionQuestionsData: any[] = []
-
-    for (const [qId, userAns] of Object.entries(answers)) {
-        const question = questionMap.get(qId)
-        const isCorrect = question ? question.correctOption === userAns : true
-
-        if (isCorrect) {
-            totalScore += 5
-            correctCount++
-        } else {
-            totalScore -= 1
-            incorrectCount++
+        const grade = gradePaper(attempt.questions, attempt.correctMark, attempt.incorrectMark)
+        for (const row of attempt.questions) {
+            const question = readSnapshot(row.questionSnapshot)!
+            const isCorrect = row.userAnswer === null ? null : row.userAnswer === question.correctOption
+            await tx.sessionQuestion.update({ where: { id: row.id }, data: { isCorrect } })
+            if (isCorrect === null) continue
+            await tx.userQuestionHistory.upsert({
+                where: { userId_questionId: { userId, questionId: row.questionId } },
+                update: { isCorrect, lastAttempted: new Date(), occurrences: { increment: 1 } },
+                create: { userId, questionId: row.questionId, isCorrect }
+            })
         }
 
-        sessionQuestionsData.push({
-            mockSessionId,
-            questionId: qId,
-            userAnswer: userAns,
-            isCorrect,
-            timeSpent: 0
+        if (grade.attempted) {
+            const summary = await tx.userPerformanceSummary.upsert({
+                where: { userId_subjectId: { userId, subjectId: attempt.subjectId } },
+                update: {
+                    totalAttempted: { increment: grade.attempted },
+                    totalCorrect: { increment: grade.correct }
+                },
+                create: { userId, subjectId: attempt.subjectId, totalAttempted: grade.attempted,
+                    totalCorrect: grade.correct, totalAccuracy: grade.accuracy }
+            })
+            await tx.userPerformanceSummary.update({
+                where: { id: summary.id },
+                data: { totalAccuracy: 100 * summary.totalCorrect / summary.totalAttempted }
+            })
+        }
+        await tx.mockSession.update({
+            where: { id: attempt.id },
+            data: { score: grade.score, accuracy: grade.accuracy, completed: true, endTime: new Date(),
+                timeSpent: attempt.durationSeconds - timeRemaining(attempt.startTime, attempt.durationSeconds) }
         })
-
-        // Update UserQuestionHistory so mock mistakes land in Mistake Bank
-        try {
-            await prisma.userQuestionHistory.upsert({
-                where: {
-                    userId_questionId: {
-                        userId: session.user.id,
-                        questionId: qId
-                    }
-                },
-                update: {
-                    isCorrect,
-                    lastAttempted: new Date(),
-                    occurrences: { increment: 1 }
-                },
-                create: {
-                    userId: session.user.id,
-                    questionId: qId,
-                    isCorrect,
-                    lastAttempted: new Date(),
-                    occurrences: 1
-                }
-            })
-        } catch {}
-    }
-
-    // Upsert / batch create session questions and update session
-    try {
-        if (!mockSessionId.startsWith("mock_")) {
-            // Delete previously recorded draft answers to avoid duplicates on batch update
-            await prisma.sessionQuestion.deleteMany({
-                where: { mockSessionId }
-            })
-
-            await prisma.sessionQuestion.createMany({
-                data: sessionQuestionsData
-            })
-
-            await prisma.mockSession.update({
-                where: { id: mockSessionId },
-                data: {
-                    score: totalScore,
-                    timeSpent: (45 * 60) - timeLeft,
-                    completed: true,
-                    endTime: new Date()
-                }
-            })
-
-            // Update user performance summary (Per Subject)
-            const stats = await prisma.userPerformanceSummary.upsert({
-                where: { userId_subjectId: { userId: session.user.id, subjectId } },
-                update: {
-                    totalAttempted: { increment: correctCount + incorrectCount },
-                    totalCorrect: { increment: correctCount },
-                },
-                create: {
-                    userId: session.user.id,
-                    subjectId,
-                    totalAttempted: correctCount + incorrectCount,
-                    totalCorrect: correctCount,
-                    totalAccuracy: (correctCount / Math.max(1, correctCount + incorrectCount)) * 100
-                }
-            })
-
-            await prisma.userPerformanceSummary.update({
-                where: { id: stats.id },
-                data: {
-                    totalAccuracy: (stats.totalCorrect / Math.max(1, stats.totalAttempted)) * 100
-                }
-            })
-        }
-    } catch {
-        // Handled silently
-    }
+        return { sessionId: attempt.id, score: grade.score }
+    }, { timeout: 30000 })
 
     revalidatePath("/dashboard")
-
-    // Trigger achievement checks
     try {
         const { checkAndAwardAchievements } = await import("./achievements")
-        await checkAndAwardAchievements(session.user.id)
-    } catch {}
-
-    return { sessionId: mockSessionId, score: totalScore, correct: correctCount, incorrect: incorrectCount }
+        await checkAndAwardAchievements(userId)
+    } catch (error) {
+        console.error("Achievement check failed after submitted mock", error)
+    }
+    return result
 }
+

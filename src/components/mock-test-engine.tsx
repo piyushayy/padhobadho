@@ -1,310 +1,182 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { toast } from "sonner"
-import { ArrowRight, ChevronLeft, Timer, ShieldAlert, Flag, Loader2, BookmarkCheck } from "lucide-react"
-import { submitMockTest, initMockSession, recordMockAnswer } from "@/actions/mock-test"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import { ArrowLeft, ArrowRight, BookmarkCheck, CheckCircle2, Clock, Loader2 } from "lucide-react"
+import Link from "next/link"
+import { toast } from "sonner"
+import { initMockSession, recordMockAnswer, submitMockTest } from "@/actions/mock-test"
 
-interface Question {
-    id: string
-    content: string
-    options: string[]
-}
+type Attempt = Awaited<ReturnType<typeof initMockSession>>
 
-export default function MockTestEngine({
-    subjectId,
-    subjectName,
-    questions
-}: {
-    subjectId: string
-    subjectName: string
-    questions: Question[]
-}) {
+export default function MockTestEngine({ subjectId, subjectName }: { subjectId: string; subjectName: string }) {
     const router = useRouter()
-    const [sessionId, setSessionId] = useState<string>("")
-    const [currentIndex, setCurrentIndex] = useState(0)
-    const [answers, setAnswers] = useState<Record<string, number>>({})
-    const [markedReview, setMarkedReview] = useState<Record<string, boolean>>({})
-    const [visited, setVisited] = useState<Record<string, boolean>>({ [questions[0]?.id || ""]: true })
-    const [timeLeft, setTimeLeft] = useState(45 * 60)
-    const [isSubmitting, setIsSubmitting] = useState(false)
+    const [attempt, setAttempt] = useState<Attempt | null>(null)
+    const [error, setError] = useState("")
+    const [loading, setLoading] = useState(true)
+    const [index, setIndex] = useState(0)
+    const [remaining, setRemaining] = useState<number | null>(null)
+    const [saving, setSaving] = useState(false)
+    const [submitting, setSubmitting] = useState(false)
+    const [confirm, setConfirm] = useState(false)
+    const [autoFailed, setAutoFailed] = useState(false)
+    const pending = useRef(false)
+    const offset = useRef(0)
+    const autoSubmitted = useRef(false)
 
-    // Initialize or resume server-authoritative mock session
-    useEffect(() => {
-        let mounted = true
-
-        initMockSession(subjectId).then(res => {
-            if (!mounted || !res) return
-            setSessionId(res.sessionId)
-            if (res.timeLeft !== undefined && res.timeLeft > 0) {
-                setTimeLeft(res.timeLeft)
-            }
-
-            // Merge server saved answers with local storage backup
-            let merged = { ...res.savedAnswers }
-            try {
-                const localBackup = localStorage.getItem(`mock_backup_${subjectId}`)
-                if (localBackup) {
-                    const parsed = JSON.parse(localBackup)
-                    merged = { ...merged, ...parsed }
-                }
-            } catch {}
-
-            if (Object.keys(merged).length > 0) {
-                setAnswers(merged)
-            }
-        }).catch(() => {})
-
-        return () => {
-            mounted = false
+    const load = useCallback(async () => {
+        setLoading(true)
+        setError("")
+        try {
+            const data = await initMockSession(subjectId)
+            offset.current = data.serverNow - Date.now()
+            setAttempt(data)
+            setRemaining(Math.max(0, Math.ceil((data.deadline - Date.now() - offset.current) / 1000)))
+            setIndex(0)
+        } catch {
+            setError("The test could not be opened. Check your connection and try again.")
+        } finally {
+            setLoading(false)
         }
     }, [subjectId])
 
+    useEffect(() => { void load() }, [load])
+
     useEffect(() => {
-        if (timeLeft <= 0) {
-            handleAutoSubmit()
-            return
+        if (!attempt) return
+        const update = () => setRemaining(Math.max(0, Math.ceil((attempt.deadline - Date.now() - offset.current) / 1000)))
+        const interval = setInterval(update, 500)
+        document.addEventListener("visibilitychange", update)
+        return () => {
+            clearInterval(interval)
+            document.removeEventListener("visibilitychange", update)
         }
+    }, [attempt])
 
-        const timer = setInterval(() => {
-            setTimeLeft(prev => prev - 1)
-        }, 1000)
-
-        return () => clearInterval(timer)
-    }, [timeLeft])
-
-    const formatTime = (seconds: number) => {
-        const mins = Math.floor(seconds / 60)
-        const secs = seconds % 60
-        return `${mins}:${secs.toString().padStart(2, "0")}`
-    }
-
-    const handleAutoSubmit = async () => {
-        await handleSubmit()
-    }
-
-    const handleSubmit = async () => {
-        if (isSubmitting) return
-        setIsSubmitting(true)
+    const submit = useCallback(async () => {
+        if (!attempt || pending.current) return
+        pending.current = true
+        setSubmitting(true)
+        setError("")
         try {
-            const result = await submitMockTest(subjectId, answers, timeLeft, sessionId)
-            try {
-                localStorage.removeItem(`mock_backup_${subjectId}`)
-            } catch {}
+            const result = await submitMockTest(attempt.sessionId)
             router.push(`/mock-test/results/${result.sessionId}`)
-            toast.success("Exam submitted successfully!")
-        } catch (err) {
-            toast.error("Submission failed. Please try again.")
-            setIsSubmitting(false)
+        } catch {
+            setError("Submission failed. Your saved answers are retained. Please retry.")
+            setAutoFailed(true)
+            setSubmitting(false)
+            pending.current = false
+        }
+    }, [attempt, router])
+
+    useEffect(() => {
+        if (remaining === 0 && !saving && !submitting && !autoSubmitted.current) {
+            autoSubmitted.current = true
+            void submit()
+        }
+    }, [remaining, saving, submitting, submit])
+
+    async function save(answer: number | null, marked: boolean) {
+        if (!attempt || pending.current || remaining === 0) return
+        const question = attempt.questions[index]
+        pending.current = true
+        setSaving(true)
+        setError("")
+        try {
+            await recordMockAnswer(attempt.sessionId, question.id, answer, marked)
+            setAttempt(previous => previous ? {
+                ...previous,
+                questions: previous.questions.map(q => q.id === question.id ? { ...q, userAnswer: answer, markedForReview: marked } : q)
+            } : previous)
+        } catch {
+            setError("Answer not confirmed. Your last saved answer is shown. Retry or reload to check the server.")
+        } finally {
+            pending.current = false
+            setSaving(false)
         }
     }
 
-    const handleAnswer = (optionIndex: number) => {
-        if (isSubmitting) return
-        const qId = questions[currentIndex].id
-        setAnswers(prev => {
-            const updated = {
-                ...prev,
-                [qId]: optionIndex
-            }
-            try {
-                localStorage.setItem(`mock_backup_${subjectId}`, JSON.stringify(updated))
-            } catch {}
-            return updated
-        })
+    if (loading) return <div role="status" className="flex min-h-64 items-center justify-center gap-2"><Loader2 className="animate-spin" /> Opening test…</div>
+    if (!attempt) return <div className="mx-auto max-w-xl rounded-xl border bg-card p-8 space-y-4">
+        <h1 className="text-2xl font-semibold">Test unavailable</h1><p role="alert">{error}</p>
+        <button onClick={load} className="rounded-lg bg-primary px-4 py-3 text-primary-foreground font-semibold">Try again</button>
+        <Link href="/mock-test" className="block text-sm underline">Back to tests</Link>
+    </div>
 
-        // Server-authoritative real-time persistence
-        if (sessionId) {
-            recordMockAnswer(sessionId, qId, optionIndex).catch(() => {})
-        }
-    }
-
-    const toggleMarkForReview = () => {
-        const qId = questions[currentIndex].id
-        setMarkedReview(prev => {
-            const next = { ...prev, [qId]: !prev[qId] }
-            if (next[qId]) {
-                toast.info("Question marked for review", { duration: 1500 })
-            }
-            return next
-        })
-    }
-
-    const navigateTo = (index: number) => {
-        if (isSubmitting) return
-        setCurrentIndex(index)
-        const targetQ = questions[index]?.id
-        if (targetQ) {
-            setVisited(prev => ({ ...prev, [targetQ]: true }))
-        }
-    }
-
-    const currentQuestion = questions[currentIndex]
-
-    // Calculate Palette Stats
-    const answeredCount = Object.keys(answers).length
-    const markedCount = Object.values(markedReview).filter(Boolean).length
+    const question = attempt.questions[index]
+    const answered = attempt.questions.filter(q => q.userAnswer !== null).length
+    const reviewed = attempt.questions.filter(q => q.markedForReview).length
+    const disabled = saving || submitting || remaining === 0
+    const time = remaining ?? 0
 
     return (
-        <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-8">
-            {/* Left Area: Question Content */}
-            <div className="flex-1 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <span className="text-xs font-black uppercase tracking-widest text-primary">CBT Exam Mode</span>
-                        <h1 className="text-2xl md:text-3xl font-serif font-black tracking-tight text-foreground">{subjectName} Mock Test</h1>
-                    </div>
-                    <div className={`flex items-center gap-2.5 px-5 py-2.5 rounded-full border-2 font-mono font-black text-base transition-all self-start sm:self-auto ${timeLeft < 300 ? "border-rose-500 text-rose-500 animate-pulse bg-rose-500/10" : "border-border bg-card text-foreground shadow-xs"
-                        }`}>
-                        <Timer className="w-4 h-4 text-primary" /> {formatTime(timeLeft)}
-                    </div>
+        <main className="mx-auto max-w-6xl px-4 md:px-6 space-y-6">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+                <div><p className="text-sm text-muted-foreground">Timed subject practice · +{attempt.correctMark} / {attempt.incorrectMark}</p>
+                    <h1 className="text-2xl font-semibold">{subjectName}</h1></div>
+                <div className="flex items-center gap-4">
+                    <span role="status" className="text-sm text-muted-foreground">{saving ? "Saving…" : "Answers saved"}</span>
+                    <span className={`flex items-center gap-2 font-mono text-xl tabular-nums ${time < 300 ? "text-red-600" : ""}`} aria-label="Time remaining">
+                        <Clock size={20}/>{Math.floor(time / 60)}:{String(time % 60).padStart(2, "0")}
+                    </span>
                 </div>
-
-                <div className="brilliant-card flex flex-col justify-between p-6 md:p-8 bg-card border border-border/50 shadow-xl rounded-[2rem]">
-                    <div>
-                        <div className="flex items-center justify-between mb-6 pb-4 border-b border-border/40">
-                            <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">
-                                Question <span className="text-primary text-sm">{currentIndex + 1}</span> / {questions.length}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={toggleMarkForReview}
-                                className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border transition-colors ${
-                                    markedReview[currentQuestion.id]
-                                        ? "bg-purple-500/10 text-purple-600 border-purple-500/30 dark:text-purple-400"
-                                        : "bg-muted text-muted-foreground border-border hover:text-foreground"
-                                }`}
-                            >
-                                <BookmarkCheck size={14} />
-                                {markedReview[currentQuestion.id] ? "Marked for Review" : "Mark for Review"}
-                            </button>
-                        </div>
-
-                        <h2 className="text-xl md:text-2xl font-serif font-bold leading-relaxed mb-8 text-foreground">{currentQuestion.content}</h2>
-
-                        <div className="grid gap-3.5">
-                            {currentQuestion.options.map((opt, i) => {
-                                const isSelected = answers[currentQuestion.id] === i
-                                return (
-                                    <button
-                                        key={i}
-                                        type="button"
-                                        onClick={() => handleAnswer(i)}
-                                        className={`w-full p-4 md:p-5 text-left rounded-2xl border-2 transition-all flex items-center gap-3.5 font-medium text-base group cursor-pointer ${isSelected
-                                            ? "border-primary bg-primary/10 ring-2 ring-primary/20 scale-[1.005]"
-                                            : "hover:bg-muted/40 border-border/60 bg-muted/10 hover:border-border"
-                                            }`}
-                                    >
-                                        <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black transition-all ${isSelected ? "bg-primary text-background shadow-sm" : "bg-card border border-border text-muted-foreground group-hover:border-primary/40"
-                                            }`}>
-                                            {String.fromCharCode(65 + i)}
-                                        </span>
-                                        <span className={`flex-1 font-bold ${isSelected ? "text-primary" : "text-foreground"}`}>{opt}</span>
-                                    </button>
-                                )
-                            })}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-4 pt-10 mt-8 border-t border-border/40">
-                        <button
-                            disabled={currentIndex === 0 || isSubmitting}
-                            onClick={() => navigateTo(currentIndex - 1)}
-                            className="px-6 py-3.5 bg-muted rounded-full font-black uppercase text-xs tracking-wider disabled:opacity-30 hover:bg-muted/80 transition-all flex items-center gap-2"
-                        >
-                            <ChevronLeft className="w-4 h-4" /> Previous
+            </header>
+            {error && <p role="alert" className="rounded-lg border border-red-500/40 p-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
+            <div className="grid lg:grid-cols-[1fr_280px] gap-5">
+                <section className="border bg-card rounded-xl p-5 md:p-8 space-y-6">
+                    <div className="flex items-center justify-between gap-3">
+                        <p className="text-sm font-medium text-muted-foreground">Question {index + 1} of {attempt.questions.length}</p>
+                        <button type="button" aria-pressed={question.markedForReview} disabled={disabled}
+                            onClick={() => save(question.userAnswer, !question.markedForReview)}
+                            className="flex items-center gap-2 border rounded-lg px-3 py-2 text-sm disabled:opacity-50">
+                            <BookmarkCheck size={16}/>{question.markedForReview ? "Marked" : "Mark for review"}
                         </button>
-
-                        <div className="flex items-center gap-3">
-                            <button
-                                disabled={isSubmitting}
-                                onClick={() => {
-                                    if (currentIndex < questions.length - 1) {
-                                        navigateTo(currentIndex + 1)
-                                    } else {
-                                        handleSubmit()
-                                    }
-                                }}
-                                className="px-8 py-3.5 bg-primary hover:bg-primary/90 text-primary-foreground rounded-full font-black text-sm flex items-center gap-2 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50 shadow-lg shadow-primary/20 cursor-pointer uppercase tracking-wider"
-                            >
-                                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <>
-                                    {currentIndex === questions.length - 1 ? "Submit Exam" : "Save & Next"}
-                                    <ArrowRight className="w-4 h-4" strokeWidth={3} />
-                                </>}
-                            </button>
-                        </div>
                     </div>
-                </div>
+                    <h2 className="text-xl md:text-2xl font-medium whitespace-pre-wrap">{question.content}</h2>
+                    <div role="group" aria-label="Answer options" className="space-y-3">
+                        {question.options.map((option, i) => <button key={i} type="button" disabled={disabled}
+                            aria-pressed={question.userAnswer === i} onClick={() => save(i, question.markedForReview)}
+                            className={`w-full text-left rounded-lg border px-4 py-4 flex gap-3 items-center disabled:opacity-70 focus-visible:ring-2 focus-visible:ring-primary ${question.userAnswer === i ? "border-primary bg-primary/10" : "hover:bg-muted"}`}>
+                            <span className="shrink-0 w-7 h-7 rounded border flex items-center justify-center font-semibold">{String.fromCharCode(65 + i)}</span>
+                            <span>{option}</span>{question.userAnswer === i && <CheckCircle2 className="ml-auto shrink-0" size={18}/>}
+                        </button>)}
+                    </div>
+                    <button disabled={disabled || question.userAnswer === null} onClick={() => save(null, question.markedForReview)} className="text-sm underline disabled:opacity-40">Clear answer</button>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+                        <button disabled={disabled || index === 0} onClick={() => setIndex(i => i - 1)} className="flex items-center gap-2 rounded-lg border px-4 py-3 disabled:opacity-40"><ArrowLeft size={16}/> Previous</button>
+                        {index < attempt.questions.length - 1
+                            ? <button disabled={disabled} onClick={() => setIndex(i => i + 1)} className="flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-5 py-3 disabled:opacity-40 font-semibold">Next <ArrowRight size={16}/></button>
+                            : <button disabled={disabled} onClick={() => setConfirm(true)} className="rounded-lg bg-primary text-primary-foreground px-5 py-3 font-semibold disabled:opacity-40">Finish test</button>}
+                    </div>
+                </section>
+                <aside className="rounded-xl bg-card border p-4 space-y-4 self-start">
+                    <h2 className="font-semibold">Question overview</h2>
+                    <p className="text-sm text-muted-foreground">{answered} answered · {reviewed} marked</p>
+                    <div className="grid grid-cols-5 gap-2">{attempt.questions.map((q, i) => (
+                        <button type="button" key={q.id} disabled={saving || submitting}
+                            aria-label={`Question ${i + 1}, ${q.userAnswer !== null ? "answered" : "unanswered"}${q.markedForReview ? ", marked for review" : ""}`}
+                            aria-current={i === index ? "step" : undefined} onClick={() => setIndex(i)}
+                            className={`h-10 rounded-md border font-medium text-sm ${i === index ? "ring-2 ring-primary" : ""} ${q.userAnswer !== null ? "bg-primary/15 border-primary" : "bg-muted"}`}>
+                            {i + 1}{q.markedForReview ? "*" : ""}
+                        </button>
+                    ))}</div>
+                    <p className="text-xs text-muted-foreground">* Marked for review</p>
+                    <button disabled={saving || submitting} onClick={() => remaining === 0 || autoFailed ? void submit() : setConfirm(true)}
+                        className="w-full rounded-lg border px-4 py-3 font-semibold disabled:opacity-50">
+                        {submitting ? "Submitting…" : remaining === 0 || autoFailed ? "Submit saved answers" : "Submit test"}
+                    </button>
+                    <p className="text-xs text-muted-foreground">Answers are saved to your account after each confirmed selection. The server enforces the time limit.</p>
+                </aside>
             </div>
-
-            {/* Right Area: Question Palette (Testbook / NTA Style) */}
-            <aside className="w-full lg:w-80 space-y-6">
-                <div className="stat-card p-6 border border-border/60">
-                    <div className="flex items-center justify-between mb-4 pb-3 border-b border-border/40">
-                        <h3 className="text-base font-serif font-black text-foreground">Question Palette</h3>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-muted text-muted-foreground uppercase">
-                            {answeredCount}/{questions.length} Answered
-                        </span>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-2 max-h-64 overflow-y-auto p-1 custom-scrollbar">
-                        {questions.map((q, i) => {
-                            const isAnswered = answers[q.id] !== undefined
-                            const isMarked = markedReview[q.id]
-                            const isCurrent = currentIndex === i
-                            const isVisited = visited[q.id]
-
-                            let styleClass = "bg-muted text-muted-foreground border-transparent"
-                            if (isCurrent) {
-                                styleClass = "border-primary bg-primary/20 text-primary ring-2 ring-primary/30"
-                            } else if (isMarked) {
-                                styleClass = "bg-purple-600 text-white border-purple-600 font-bold"
-                            } else if (isAnswered) {
-                                styleClass = "bg-emerald-500 text-white border-emerald-500 font-bold"
-                            } else if (isVisited) {
-                                styleClass = "bg-rose-500/15 text-rose-600 border-rose-500/30 dark:text-rose-400"
-                            }
-
-                            return (
-                                <button
-                                    key={i}
-                                    type="button"
-                                    onClick={() => navigateTo(i)}
-                                    className={`w-full aspect-square rounded-xl text-xs font-black transition-all flex items-center justify-center border-2 cursor-pointer ${styleClass}`}
-                                >
-                                    {i + 1}
-                                </button>
-                            )
-                        })}
-                    </div>
-
-                    {/* Legend */}
-                    <div className="mt-6 pt-4 border-t border-border/40 grid grid-cols-2 gap-2.5 text-[11px] font-bold">
-                        <div className="flex items-center gap-2 text-foreground">
-                            <span className="w-3 h-3 bg-emerald-500 rounded-sm" /> Answered ({answeredCount})
-                        </div>
-                        <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
-                            <span className="w-3 h-3 bg-purple-600 rounded-sm" /> Review ({markedCount})
-                        </div>
-                        <div className="flex items-center gap-2 text-rose-500">
-                            <span className="w-3 h-3 bg-rose-500/30 rounded-sm" /> Visited
-                        </div>
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                            <span className="w-3 h-3 bg-muted rounded-sm" /> Not Visited
-                        </div>
-                    </div>
+            {confirm && <section className="rounded-xl border bg-card p-4 space-y-3" role="region" aria-label="Confirm submission">
+                <h2 className="font-semibold">Submit your test?</h2>
+                <p className="text-sm">{answered} answered; {attempt.questions.length - answered} unanswered. You cannot change responses after submission.</p>
+                <div className="flex gap-2">
+                    <button onClick={() => setConfirm(false)} className="rounded-lg border px-4 py-2">Continue test</button>
+                    <button disabled={submitting || saving} onClick={() => { setConfirm(false); void submit() }} className="rounded-lg bg-primary text-primary-foreground px-4 py-2 font-semibold">Confirm submission</button>
                 </div>
-
-                <div className="p-6 bg-gradient-to-br from-rose-500 to-rose-600 text-white rounded-3xl shadow-xl shadow-rose-500/10 space-y-2">
-                    <h4 className="font-bold text-sm flex items-center gap-2">
-                        <ShieldAlert className="w-4 h-4" /> Exam In-Progress
-                    </h4>
-                    <p className="text-xs opacity-90 leading-relaxed font-medium">
-                        Timer will automatically submit your exam at 00:00. Do not close or refresh this tab.
-                    </p>
-                </div>
-            </aside>
-        </div>
+            </section>}
+        </main>
     )
 }
+

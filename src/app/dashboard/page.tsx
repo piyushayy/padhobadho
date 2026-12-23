@@ -18,7 +18,6 @@ import {
     ArrowRight,
 } from "lucide-react"
 import { getTopicMastery, getExamReadiness } from "@/actions/analytics"
-import { getUserRank } from "@/actions/leaderboard"
 import { getWeeklyQuestProgress, getStreakFreezeStatus, getUserActivityHeatmap } from "@/actions/gamification"
 import { DashboardSkeleton } from "@/components/skeletons"
 import AppLayout from "@/components/app-layout"
@@ -35,8 +34,9 @@ async function DashboardContent() {
 
     try {
         // Start of today
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
+        const today = new Date(Date.now() + 330 * 60000)
+        today.setUTCHours(0, 0, 0, 0)
+        today.setTime(today.getTime() - 330 * 60000)
 
         // Fetch dynamic analytics and stats
         const [
@@ -46,7 +46,6 @@ async function DashboardContent() {
             totalSessions,
             totalAttempted,
             solvedToday,
-            globalRank,
             achievements,
             mistakeCount,
             weeklyQuest,
@@ -74,7 +73,7 @@ async function DashboardContent() {
             }),
             getTopicMastery(),
             getExamReadiness(),
-            prisma.mockSession.count({ where: { userId: session.user.id } }),
+            prisma.mockSession.count({ where: { userId: session.user.id, completed: true } }),
             prisma.userQuestionHistory.count({ where: { userId: session.user.id } }),
             prisma.sessionQuestion.count({
                 where: {
@@ -82,10 +81,10 @@ async function DashboardContent() {
                         { practiceSession: { userId: session.user.id } },
                         { mockSession: { userId: session.user.id } }
                     ],
-                    createdAt: { gte: today }
+                    isCorrect: { not: null },
+                    AND: [{ OR: [{ answeredAt: { gte: today } }, { answeredAt: null, createdAt: { gte: today } }] }]
                 }
             }),
-            getUserRank(session.user.id),
             prisma.userAchievement.findMany({
                 where: { userId: session.user.id },
                 include: { achievement: true },
@@ -141,7 +140,7 @@ async function DashboardContent() {
                                 Problem of the Day <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
                             </h3>
                             <p className="text-muted-foreground text-sm max-w-xl">
-                                Maintain your {user?.currentStreak || 0}-day streak. Solve today's curated conceptual question with instant performance telemetry.
+                                Maintain your {user?.currentStreak || 0}-day streak. Solve today's curated conceptual question with instant answer feedback.
                             </p>
                         </div>
                     </Link>
@@ -169,7 +168,7 @@ async function DashboardContent() {
                             <p className="text-xs text-muted-foreground leading-relaxed">
                                 {mistakeCount > 0
                                     ? "Re-solve concepts you missed until you achieve 100% accuracy."
-                                    : "Zero missed questions! Your mastery index is at peak."}
+                                    : "No mistakes recorded yet."}
                             </p>
                         </div>
                     </Link>
@@ -201,7 +200,7 @@ async function DashboardContent() {
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
                     <section className="lg:col-span-2 space-y-8">
                         <div className="flex items-center justify-between">
-                            <h3 className="text-2xl font-serif font-black tracking-tight">Subject Mastery</h3>
+                            <h3 className="text-2xl font-serif font-black tracking-tight">Latest subject accuracy</h3>
                             <Link href="/practice" className="text-sm font-bold text-primary hover:underline underline-offset-4 tracking-tight">View All Subjects</Link>
                         </div>
 
@@ -212,7 +211,7 @@ async function DashboardContent() {
                                         <Zap className="text-muted-foreground" size={24} />
                                     </div>
                                     <p className="text-muted-foreground font-bold mb-2">No practice data yet.</p>
-                                    <p className="text-sm text-muted-foreground mb-8">Start a 15-question drill to see your mastery score.</p>
+                                    <p className="text-sm text-muted-foreground mb-8">Start a 15-question drill to see your latest-answer accuracy.</p>
                                     <Link href="/practice" className="px-8 py-3 bg-primary text-background rounded-full text-sm font-black inline-block hover:opacity-90">Start Now</Link>
                                 </div>
                             ) : (
@@ -229,7 +228,7 @@ async function DashboardContent() {
                                         </div>
                                         <div className="text-right">
                                             <p className="text-3xl font-serif font-black">{stat.percentage}%</p>
-                                            <p className="text-[9px] font-black text-primary uppercase tracking-widest leading-none">Mastery</p>
+                                            <p className="text-[9px] font-black text-primary uppercase tracking-widest leading-none">Accuracy</p>
                                         </div>
                                     </div>
                                 ))
@@ -241,11 +240,11 @@ async function DashboardContent() {
                         <h3 className="text-2xl font-serif font-black tracking-tight">Your Stats</h3>
 
                         {/* Level Card */}
-                        <Link href="/leaderboard" className="block transform transition-all hover:scale-[1.02] active:scale-95">
+                        <Link href="/profile/settings" className="block transform transition-all hover:scale-[1.02] active:scale-95">
                             <div className="brilliant-card bg-primary text-background p-8 space-y-6 relative overflow-hidden group">
                                 <div className="relative z-10">
                                     <div className="flex items-center justify-between mb-4">
-                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">Global Rank: #{globalRank}</span>
+                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60">Practice XP: {user.xp}</span>
                                         <Star className="w-5 h-5 fill-current" />
                                     </div>
                                     <h4 className="text-4xl font-serif font-black">Level {user?.level || 1}</h4>

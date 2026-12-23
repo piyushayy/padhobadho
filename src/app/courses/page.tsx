@@ -20,13 +20,13 @@ export default async function CoursesPage() {
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-border/40">
                     <div className="space-y-3">
                         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-black uppercase tracking-widest">
-                            <GraduationCap className="w-4 h-4" /> 100% Free Structured Syllabi
+                            <GraduationCap className="w-4 h-4" /> Free sample curricula
                         </div>
                         <h1 className="text-3xl md:text-5xl font-serif font-black tracking-tight text-foreground">
                             Course Delivery & Lessons
                         </h1>
                         <p className="text-muted-foreground text-sm md:text-base max-w-2xl leading-relaxed">
-                            Master every high-yield chapter step-by-step with formulas, derivations, and instant practice questions.
+                            Explore introductory lessons with formulas and explanations. Full exam syllabi are not yet available.
                         </p>
                     </div>
 

@@ -40,16 +40,16 @@ export default function StatsGrid({ examReadiness, totalAttempted, totalSessions
             tag: `${Math.min(100, Math.round((solvedToday / (dailyGoal || 1)) * 100))}% complete`
         },
         {
-            label: "Exam Readiness",
+            label: "Study index",
             numeric: examReadiness,
             suffix: "%",
             progress: examReadiness,
             icon: <Target className="text-blue-500" />,
             accent: "from-blue-500 to-indigo-500",
-            tag: examReadiness >= 75 ? "On track" : "Keep pushing"
+            tag: "Accuracy + coverage estimate"
         },
         {
-            label: "Total Solved",
+            label: "Distinct attempted",
             numeric: totalAttempted,
             suffix: "",
             progress: Math.min(100, Math.round((totalAttempted / 500) * 100)),

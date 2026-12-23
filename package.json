@@ -9,7 +9,8 @@
     "lint": "eslint",
     "make-admin": "node scripts/make-admin.js",
     "security:scan": "node scripts/security-check.js",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:unit": "node --test scripts/assessment.test.mjs scripts/verification.test.mjs scripts/test-question-csv.mjs scripts/csv-export.test.mjs"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.1",

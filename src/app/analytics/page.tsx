@@ -78,10 +78,10 @@ export default async function AnalyticsPage() {
                 </div>
 
                 <div className="grid md:grid-cols-3 gap-8">
-                    {/* 2. Subject Mastery */}
+                    {/* 2. Subject performance */}
                     <div className="md:col-span-2 bg-card border border-border rounded-2xl p-6 shadow-sm">
                         <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-                            <Target className="w-5 h-5 text-primary" /> Subject Mastery
+                            <Target className="w-5 h-5 text-primary" /> Subject performance
                         </h2>
 
                         {performance.length === 0 ? (

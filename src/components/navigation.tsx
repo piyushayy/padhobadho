@@ -7,14 +7,11 @@ import { LayoutDashboard, BookOpen, Trophy, Zap, Star, Library, MessageSquare, T
 const NAV_ITEMS = [
     { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
     { href: "/courses", icon: GraduationCap, label: "Courses" },
-    { href: "/battle", icon: Swords, label: "1v1 Battle" },
     { href: "/practice", icon: BookOpen, label: "Practice" },
     { href: "/mock-test", icon: Zap, label: "Mock Tests" },
-    { href: "/contest", icon: Trophy, label: "Sunday Arena" },
     { href: "/analytics", icon: Target, label: "Analytics" },
     { href: "/resources", icon: Library, label: "Library" },
     { href: "/community", icon: MessageSquare, label: "Community" },
-    { href: "/leaderboard", icon: Trophy, label: "Ranking" },
     { href: "/achievements", icon: Star, label: "Badges" },
 ]
 
@@ -22,7 +19,7 @@ export function DesktopSidebar() {
     const pathname = usePathname()
 
     return (
-        <aside className="fixed left-0 top-0 hidden h-full w-64 border-r border-border/50 bg-card lg:block shadow-2xl shadow-black/[0.02]">
+        <aside className="fixed left-0 top-0 hidden h-full overflow-y-auto w-64 border-r border-border/50 bg-card lg:block shadow-2xl shadow-black/[0.02]">
             <div className="flex h-20 items-center px-10">
                 <span className="text-3xl font-serif font-black tracking-tighter text-primary">pb.</span>
             </div>
@@ -61,7 +58,6 @@ const BOTTOM_NAV_ITEMS = [
     { href: "/practice", icon: BookOpen, label: "Study" },
     { href: "/mock-test", icon: Zap, label: "Mock" },
     { href: "/resources", icon: Library, label: "Library" },
-    { href: "/leaderboard", icon: Trophy, label: "Rank" },
 ]
 
 export function MobileBottomNav() {

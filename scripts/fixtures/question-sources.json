@@ -1,0 +1,10 @@
+[
+  {
+    "url": "https://example.invalid/padhobadho-demo",
+    "subject": "General Test (CUET)",
+    "topic": "Arithmetic",
+    "difficulty": "EASY",
+    "permission": "Original PadhoBadho test fixture; not an official PYQ.",
+    "htmlFile": "question-source.html"
+  }
+]

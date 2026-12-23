@@ -15,7 +15,7 @@ interface GrowthData {
 interface AdminDashboardClientProps {
     stats: {
         growth: GrowthData[]
-        revenue: number
+        completedMocks: number
         engagement: number
         userCount: number
         questionCount: number
@@ -95,13 +95,13 @@ export default function AdminDashboardClient({ stats }: AdminDashboardClientProp
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <div className="brilliant-card bg-card p-10 space-y-4 shadow-sm border-emerald-500/10 hover:border-emerald-500/30">
                     <div className="flex items-center justify-between">
-                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Revenue (Est.)</p>
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Completed mocks</p>
                         <div className="p-2 bg-emerald-500/10 text-emerald-500 rounded-lg">
-                            <DollarSign size={20} />
+                            <Trophy size={20} />
                         </div>
                     </div>
-                    <h2 className="text-5xl font-serif font-black text-foreground">₹{stats.revenue.toLocaleString()}</h2>
-                    <p className="text-xs font-bold text-muted-foreground opacity-80">Based on Elite upgrades (₹499)</p>
+                    <h2 className="text-5xl font-serif font-black text-foreground">{stats.completedMocks.toLocaleString()}</h2>
+                    <p className="text-xs font-bold text-muted-foreground opacity-80">Submitted mock tests</p>
                 </div>
 
                 <div className="brilliant-card bg-card p-10 space-y-4 shadow-sm border-primary/10 hover:border-primary/30">

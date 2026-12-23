@@ -10,14 +10,13 @@ if (!googleId || !googleSecret) {
 
 export default {
     trustHost: true,
-    providers: [
+    providers: googleId && googleSecret ? [
         Google({
             clientId: googleId,
             clientSecret: googleSecret,
-            allowDangerousEmailAccountLinking: true,
         }),
-    ],
-    secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "padhobadho_local_dev_secret_key_8e7f9a12c4b56d3e8f01a7b9c2d3e4f5",
+    ] : [],
+    secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
     callbacks: {
         async session({ session, token }) {
             if (session.user) {
@@ -73,12 +72,8 @@ export default {
             if (isApiAuthRoute) return true
 
             // 2. Auth Routes (Sign In / Sign Up)
-            if (isAuthRoute) {
-                if (isLoggedIn) {
-                    return Response.redirect(new URL("/dashboard", nextUrl))
-                }
-                return true
-            }
+            // A stale edge JWT may have been revoked by the database. Allow re-login.
+            if (isAuthRoute) return true
 
             // 3. Logic for non-logged in users
             if (!isLoggedIn) {

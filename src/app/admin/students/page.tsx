@@ -10,7 +10,8 @@ export default async function AdminStudentsPage() {
     try {
         students = await prisma.user.findMany({
             where: { role: "STUDENT" },
-            include: {
+            select: {
+                id: true, name: true, email: true, targetUniversity: true, targetCourse: true, currentStreak: true, level: true, xp: true, onboardingCompleted: true, isPremium: true,
                 _count: {
                     select: {
                         practiceSessions: true,

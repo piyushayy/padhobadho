@@ -33,9 +33,6 @@ export default async function OnboardingPage() {
             <div className="flex flex-col items-center justify-center p-8 text-center space-y-4">
                 <h1 className="text-xl font-bold text-rose-500">Something went wrong</h1>
                 <p>We couldn't load your profile setup. Please check your connection and refresh.</p>
-                <div className="p-4 bg-muted rounded text-xs font-mono text-left max-w-md overflow-auto">
-                    {error?.message || "Unknown Error"}
-                </div>
             </div>
         )
     }

@@ -44,7 +44,7 @@ export default function NewPasswordPage() {
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="space-y-2">
                         <Label htmlFor="password">New Password</Label>
-                        <Input id="password" name="password" type="password" required />
+                        <Input id="password" name="password" type="password" minLength={12} required />
                     </div>
                     <Button type="submit" className="w-full" disabled={isPending}>
                         {isPending ? "Resetting..." : "Reset Password"}

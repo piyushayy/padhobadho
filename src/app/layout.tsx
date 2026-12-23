@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     template: "%s | PadhoBadho"
   },
   metadataBase: new URL('https://padhobadho.com'),
-  description: "Padhega India, Badhega India. 100% free practice questions, NTA CBT mock tests, and curated PYQ vaults for Class 12 Boards, JEE, NEET, CUET, SSC & DSSSB.",
+  description: "Padhega India, Badhega India. 100% free practice questions, timed subject practice, and curated PYQ vaults for Class 12 Boards, JEE, NEET, CUET, SSC & DSSSB.",
   keywords: ["Free Mock Tests", "Class 12 Boards", "JEE Main", "NEET-UG", "CUET 2026", "SSC CGL", "DSSSB", "PYQ Papers", "Free Practice", "PadhoBadho"],
   authors: [{ name: "PadhoBadho Team" }],
   creator: "PadhoBadho",
@@ -24,13 +24,13 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: "https://padhobadho.com",
     title: "PadhoBadho | 100% Free Exam Prep for Class 12, JEE, NEET, CUET, SSC & DSSSB",
-    description: "Padhega India, Badhega India. 100% free practice drills, official pattern mock tests, and past year question papers.",
+    description: "Padhega India, Badhega India. 100% free practice drills, timed practice tests, and past year question papers.",
     siteName: "PadhoBadho",
   },
   twitter: {
     card: "summary_large_image",
     title: "PadhoBadho | 100% Free Exam Prep",
-    description: "100% free practice questions, CBT mock tests, and PYQs for all major Indian exams.",
+    description: "Free study practice, sample lessons, and timed tests.",
     creator: "@padhobadho",
   },
   robots: {
@@ -46,9 +46,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <link rel="canonical" href="https://padhobadho.com" />
-      </head>
       <body className={`${inter.variable} ${playfair.variable} ${outfit.variable} font-sans antialiased text-foreground bg-background`}>
         <AuthProvider>
           <ToasterProvider />

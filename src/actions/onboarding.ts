@@ -3,6 +3,7 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 
 export async function submitOnboarding(data: {
     name: string
@@ -16,6 +17,7 @@ export async function submitOnboarding(data: {
         throw new Error("Authentication failed. Please sign in again.")
     }
 
+    const input = z.object({ name: z.string().trim().min(2).max(100), age: z.number().int().min(10).max(100), school: z.string().max(150), stream: z.string().max(100).optional(), targetExamCode: z.string().max(50).optional() }).parse(data)
     try {
         // 1. Check if user already exists
         const existingUser = await prisma.user.findUnique({
@@ -24,9 +26,9 @@ export async function submitOnboarding(data: {
 
         // 2. Resolve target exam
         let targetExamId = existingUser?.targetExamId
-        if (data.targetExamCode) {
+        if (input.targetExamCode) {
             const foundExam = await prisma.exam.findUnique({
-                where: { code: data.targetExamCode },
+                where: { code: input.targetExamCode },
                 select: { id: true }
             })
             if (foundExam) targetExamId = foundExam.id
@@ -37,10 +39,10 @@ export async function submitOnboarding(data: {
         }
 
         const commonData = {
-            name: data.name,
-            age: data.age,
-            school: data.school,
-            stream: data.stream || null,
+            name: input.name,
+            age: input.age,
+            school: input.school,
+            stream: input.stream || null,
             onboardingCompleted: true,
             targetExamId: targetExamId
         }
@@ -69,6 +71,6 @@ export async function submitOnboarding(data: {
         return { success: true }
     } catch (error: any) {
         console.error("Submit Onboarding Critical Error:", error)
-        throw new Error(error.message || "Failed to save your profile. Please try again.")
+        throw new Error("Failed to save your profile. Please try again.")
     }
 }

@@ -18,7 +18,7 @@ export default function CheckoutPage() {
                         No Subscription Needed
                     </h1>
                     <p className="text-muted-foreground text-sm leading-relaxed">
-                        PadhoBadho is dedicated to every student in India. All practice questions, NTA CBT mock tests, and study materials are <span className="text-foreground font-bold">100% free forever</span>.
+                        PadhoBadho is dedicated to every student in India. Available practice questions, timed tests, and study materials are <span className="text-foreground font-bold">free to access</span>.
                     </p>
                 </div>
 
@@ -29,7 +29,7 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex items-center gap-2.5 text-foreground">
                         <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-                        <span>Full access to Class 12, JEE, NEET, CUET, SSC & DSSSB</span>
+                        <span>Browse available material by exam</span>
                     </div>
                     <div className="flex items-center gap-2.5 text-foreground">
                         <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />

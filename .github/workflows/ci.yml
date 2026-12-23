@@ -1,57 +1,66 @@
 name: CI & E2E Verification
-
 on:
   push:
-    branches: [main]
+    branches: [main, internal-relaunch-verification]
   pull_request:
     branches: [main]
-
+permissions:
+  contents: read
+concurrency:
+  group: verification-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
-    name: Build & Playwright Tests
-    timeout-minutes: 15
+    timeout-minutes: 25
     runs-on: ubuntu-latest
-
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/padhobadho_ci
+      AUTH_SECRET: ci-only-secret-not-for-production-32chars
+      NEXTAUTH_URL: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: 1
+      E2E_TEST_DATABASE: 1
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: padhobadho_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: "npm"
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Generate Prisma Client
-        run: npx prisma generate
-
-      - name: TypeScript Type Check
-        run: npx tsc --noEmit
-
-      - name: Build Next.js Application
-        run: npm run build
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
-          DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy"
-          NEXTAUTH_SECRET: "ci-secret-for-build-step-only-32chars"
-
-      - name: Install Playwright Browsers
-        run: npx playwright install --with-deps chromium
-
-      - name: Run Playwright Tests
-        run: npx playwright test --project=chromium
-        env:
-          CI: 1
-          DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy"
-          NEXTAUTH_SECRET: "ci-secret-for-build-step-only-32chars"
-
-      - name: Upload Test Report
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma validate
+      - run: npx prisma generate
+      # Disposable CI database ONLY; production requires reviewed migration.
+      - run: npx prisma db push --skip-generate
+      - run: node scripts/seed-exams.js
+      - run: npm run test:unit
+      - run: python3 -m unittest discover -s scripts -p "test_scrape*.py"
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Lint
+        if: always()
+        run: npm run lint
+      - name: Dependency audit
+        if: always()
+        run: npm audit --audit-level=high
+      - uses: actions/upload-artifact@v4
         if: failure()
-        uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+

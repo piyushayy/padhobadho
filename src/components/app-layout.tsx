@@ -15,7 +15,7 @@ export default async function AppLayout({ children, session }: { children: React
             const [userData, examsData] = await Promise.all([
                 prisma.user.findUnique({
                     where: { id: session.user.id },
-                    include: { targetExam: true }
+                    select: { targetExam: true }
                 }),
                 prisma.exam.findMany({ orderBy: { code: "asc" } })
             ])
@@ -45,7 +45,7 @@ export default async function AppLayout({ children, session }: { children: React
                 {/* Header */}
                 <AppHeader user={sanitizedUser} allExams={sanitizedExams} userName={userName} userInitials={userInitials} />
 
-                <div className="p-8 lg:p-12 space-y-12 max-w-7xl mx-auto">
+                <div className="p-4 sm:p-8 lg:p-12 space-y-12 max-w-7xl mx-auto">
                     {children}
                 </div>
             </main>

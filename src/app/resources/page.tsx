@@ -8,37 +8,14 @@ import { ResourcesBrowser } from "@/components/resources-browser"
 
 export const dynamic = "force-dynamic"
 
+// External resources are source websites, not downloaded or verified content.
 const CURATED_DEFAULT_RESOURCES: Record<string, Array<{ title: string, type: string, description: string, url: string }>> = {
-    "CLASS-12": [
-        { title: "CBSE Class 12 Previous 5-Year Board Papers (With Marking Scheme)", type: "PDF", description: "Official CBSE past papers with step-by-step marking guidelines.", url: "https://www.cbse.gov.in/cbsenew/question-paper.html" },
-        { title: "NCERT Class 12 Physics & Chemistry Core Formula Sheet", type: "NOTES", description: "Every chapter formula, SI units, and standard constants.", url: "/practice" },
-        { title: "Class 12 Board Exam Blueprint & High-Weightage Chapters", type: "GUIDE", description: "Strategic marks distribution for Physics, Chemistry, Maths & Biology.", url: "/practice" }
-    ],
-    "JEE": [
-        { title: "JEE Main 2024 Chapter-wise Solved PYQs (All Shifts)", type: "PDF", description: "Official NTA shifts with detailed step-by-step solutions.", url: "https://jeemain.nta.nic.in" },
-        { title: "JEE Advanced High-Yield Formula Handbook (PCM)", type: "NOTES", description: "Handwritten quick-revision formula sheet for fast problem-solving.", url: "/practice" },
-        { title: "Calculus & Mechanics Shortcut Tricks for Speed", type: "GUIDE", description: "Tested elimination methods and graphical approaches for sub-60s solving.", url: "/practice" }
-    ],
-    "NEET": [
-        { title: "NEET Biology NCERT Line-by-Line High-Yield Capsule", type: "NOTES", description: "Every diagram, scientist name, and exception highlighted.", url: "/practice" },
-        { title: "NEET 2024 Question Paper with Complete Answer Key", type: "PDF", description: "Official question booklet with verified answers.", url: "https://exams.nta.ac.in/NEET/" },
-        { title: "NEET Chemistry Formula Sheet & Organic Name Reactions", type: "NOTES", description: "All 35 standard named reactions and mechanisms.", url: "/practice" }
-    ],
-    "CUET-UG": [
-        { title: "CUET General Test (Section III) 500 High-Frequency MCQs", type: "PDF", description: "Quantitative aptitude, reasoning, and GK practice set.", url: "/practice" },
-        { title: "Official NTA CUET-UG Mock Test Sample Papers", type: "PDF", description: "Official computer-based test interface practice questions.", url: "https://exams.nta.ac.in/CUET-UG/" },
-        { title: "Domain Subjects Chapter-Wise Weightage & Syllabus Breakdown", type: "GUIDE", description: "Syllabus mapping across Science, Commerce & Humanities.", url: "/practice" }
-    ],
-    "SSC": [
-        { title: "SSC CGL / CHSL Tier-1 Previous Year Solved Papers", type: "PDF", description: "Full sets with quantitative speed math shortcuts.", url: "https://ssc.gov.in" },
-        { title: "English Grammar 100 Golden Rules (Error Spotting)", type: "NOTES", description: "Most repeated rules in SSC CGL, CHSL, and MTS exams.", url: "/practice" },
-        { title: "General Awareness Year-End Revision Digest", type: "PDF", description: "High-probability static GK and current affairs compilation.", url: "/practice" }
-    ],
-    "DSSSB": [
-        { title: "DSSSB PRT / TGT / PGT General Paper PYQ Booklet", type: "PDF", description: "Part-A Hindi, English, Reasoning & Math solved sets.", url: "https://dsssb.delhi.gov.in" },
-        { title: "Child Development & Pedagogy (CDP) Core Concepts", type: "NOTES", description: "Piaget, Vygotsky, Kohlberg theories summarized with practice MCQs.", url: "/practice" },
-        { title: "DSSSB Post-wise Exam Pattern & Negative Marking Guide", type: "GUIDE", description: "Target safe score strategies and time allocation guidelines.", url: "/practice" }
-    ]
+    "CLASS-12": [{ title: "CBSE question paper portal", type: "LINK", description: "Browse available papers on the board website.", url: "https://www.cbse.gov.in/cbsenew/question-paper.html" }],
+    "JEE": [{ title: "JEE Main website", type: "LINK", description: "Official examination information and published resources.", url: "https://jeemain.nta.nic.in" }],
+    "NEET": [{ title: "NEET website", type: "LINK", description: "Examination notices and available public materials.", url: "https://exams.nta.ac.in/NEET/" }],
+    "CUET-UG": [{ title: "CUET-UG website", type: "LINK", description: "Explore published examination information.", url: "https://exams.nta.ac.in/CUET-UG/" }],
+    "SSC": [{ title: "SSC website", type: "LINK", description: "Examination notices and official resources.", url: "https://ssc.gov.in" }],
+    "DSSSB": [{ title: "DSSSB website", type: "LINK", description: "Recruitment notices and published information.", url: "https://dsssb.delhi.gov.in" }]
 }
 
 async function ResourcesContent({ searchParams }: { searchParams?: { exam?: string } }) {
@@ -103,7 +80,7 @@ async function ResourcesContent({ searchParams }: { searchParams?: { exam?: stri
         console.warn("Database notice in resources: using empty subjects fallback", err)
     }
 
-    const fallbackResources = CURATED_DEFAULT_RESOURCES[selectedCode] || CURATED_DEFAULT_RESOURCES["CLASS-12"]
+    const fallbackResources = CURATED_DEFAULT_RESOURCES[selectedCode] || []
 
     return (
         <div className="space-y-10 animate-in fade-in duration-500">
@@ -117,7 +94,7 @@ async function ResourcesContent({ searchParams }: { searchParams?: { exam?: stri
                         {activeExam?.name || "Exam"} Vault
                     </h1>
                     <p className="text-muted-foreground font-medium text-base md:text-lg">
-                        Verified Previous Year Papers (PYQs), formulas, and chapter summaries. Completely free for all students.
+                        Browse published study materials and links to examination organizations.
                     </p>
                 </div>
 

@@ -174,6 +174,15 @@ export default function QuestionListClient({ initialQuestions, subjects }: Quest
                                         <p className="text-foreground font-medium text-base line-clamp-3">
                                             {question.content}
                                         </p>
+                                        <div className="text-xs text-muted-foreground space-y-1">
+                                            {question.reviewedAt ? (
+                                                <>
+                                                    <p>Reviewed CSV import · {new Date(question.reviewedAt).toLocaleDateString("en-IN")}</p>
+                                                    {question.sourceUrl && <p className="break-all">Source: {question.sourceUrl}</p>}
+                                                    <p>{question.sourcePermission}</p>
+                                                </>
+                                            ) : <p>Source review not recorded</p>}
+                                        </div>
                                     </div>
 
                                     <div className="flex items-center gap-1 shrink-0">

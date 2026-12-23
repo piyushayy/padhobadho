@@ -53,7 +53,7 @@ export function LessonPlayerClient({
                     spread: 60,
                     origin: { y: 0.8 }
                 })
-                toast.success(`Lesson marked complete! +${res.xpEarned || 20} XP earned.`)
+                toast.success(`Lesson marked complete.`)
 
                 // If next lesson exists, prompt or auto-navigate
                 if (nextLesson) {
@@ -134,7 +134,7 @@ export function LessonPlayerClient({
                     <div className="text-xs text-muted-foreground text-center sm:text-left">
                         {isCompleted
                             ? "You have finished this lesson! Move to the next one or practice drills."
-                            : "Click below to mark this lesson as understood and earn +20 XP."}
+                            : "Mark this lesson complete when you have finished reading."}
                     </div>
 
                     <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -148,7 +148,7 @@ export function LessonPlayerClient({
                             }`}
                         >
                             <CheckCircle2 className="w-4 h-4" />
-                            {isCompleted ? "Marked as Complete" : isPending ? "Saving..." : "Mark as Complete (+20 XP)"}
+                            {isCompleted ? "Marked as Complete" : isPending ? "Saving..." : "Mark as Complete"}
                         </button>
 
                         {nextLesson && (

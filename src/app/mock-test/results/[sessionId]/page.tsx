@@ -1,115 +1,68 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
-import { redirect } from "next/navigation"
+import { redirect, notFound } from "next/navigation"
 import Link from "next/link"
-import { Trophy, ArrowRight, CheckCircle2, XCircle, Clock, Zap, Share2 } from "lucide-react"
 import { ShareCard } from "@/components/share-card"
+import { readSnapshot, snapshotQuestion } from "@/lib/assessment.mjs"
 
-export default async function MockTestResults({
-    params
-}: {
-    params: Promise<{ sessionId: string }>
-}) {
+export default async function MockTestResults({ params }: { params: Promise<{ sessionId: string }> }) {
     const session = await auth()
-    if (!session) redirect("/auth/sign-in")
-
+    if (!session?.user?.id) redirect("/auth/sign-in")
     const { sessionId } = await params
-
-    const mockSession = await prisma.mockSession.findUnique({
-        where: { id: sessionId },
-        include: {
-            subject: true,
-            questions: {
-                include: { question: true }
-            }
-        }
+    const attempt = await prisma.mockSession.findFirst({
+        where: { id: sessionId, userId: session.user.id, completed: true },
+        include: { subject: true, questions: { include: { question: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } }
     })
+    if (!attempt) notFound()
 
-    if (!mockSession) redirect("/dashboard")
-
-    const correct = mockSession.questions.filter(q => q.isCorrect).length
-    const total = mockSession.questions.length
-    const accuracy = total > 0 ? (correct / total) * 100 : 0
-
+    const legacy = attempt.questions.some(q => !q.questionSnapshot)
+    const correct = attempt.questions.filter(q => q.isCorrect === true).length
+    const incorrect = attempt.questions.filter(q => q.userAnswer !== null && q.isCorrect === false).length
+    const skipped = attempt.questions.filter(q => q.userAnswer === null).length
+    const attempted = correct + incorrect
+    const accuracy = attempted ? (100 * correct / attempted).toFixed(1) : "0"
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-black py-20 px-6">
-            <div className="max-w-4xl mx-auto space-y-12">
-                <div className="text-center space-y-6">
-                    <div className="w-24 h-24 bg-primary/10 text-primary rounded-[3rem] flex items-center justify-center mx-auto shadow-2xl animate-bounce">
-                        <Trophy className="w-12 h-12" />
-                    </div>
-                    <h1 className="text-5xl font-serif font-black tracking-tight">Test Results</h1>
-                    <p className="text-xl text-muted-foreground font-medium uppercase tracking-widest">{mockSession.subject.name} Simulation</p>
+        <main className="min-h-screen bg-background py-10 px-4 md:px-6">
+            <div className="mx-auto max-w-4xl space-y-8">
+                <header className="border-b pb-5">
+                    <p className="text-sm text-muted-foreground">{attempt.subject.name} · Timed practice</p>
+                    <h1 className="text-3xl font-semibold">Test results</h1>
+                </header>
+                {legacy && <p className="rounded-lg border p-3 text-sm text-muted-foreground">This is a historical result. The original paper and marking rules may not have been preserved; do not use it for ranking.</p>}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {[
+                        ["Score", legacy ? String(attempt.score) : `${attempt.score} / ${attempt.questions.length * attempt.correctMark}`],
+                        ["Accuracy", `${accuracy}%`],
+                        ["Correct / wrong", `${correct} / ${incorrect}`],
+                        ["Skipped", String(skipped)]
+                    ].map(([label, value]) => <div key={label} className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></div>)}
                 </div>
-
-                <div className="grid sm:grid-cols-3 gap-8">
-                    <div className="brilliant-card bg-white dark:bg-white/5 flex flex-col items-center justify-center text-center py-12">
-                        <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.2em] mb-2">Total Score</p>
-                        <p className="text-6xl font-serif font-black text-primary">{mockSession.score}</p>
-                        <p className="text-xs font-bold text-muted-foreground mt-4">CUET SCALE (+5/-1)</p>
-                    </div>
-                    <div className="brilliant-card bg-white dark:bg-white/5 flex flex-col items-center justify-center text-center py-12">
-                        <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.2em] mb-2">Accuracy</p>
-                        <p className="text-6xl font-serif font-black">{accuracy.toFixed(0)}%</p>
-                        <p className="text-xs font-bold text-muted-foreground mt-4">{correct} / {total} Correct</p>
-                    </div>
-                    <div className="brilliant-card bg-white dark:bg-white/5 flex flex-col items-center justify-center text-center py-12">
-                        <p className="text-[10px] font-black text-muted-foreground uppercase tracking-[0.2em] mb-2">Time Spent</p>
-                        <p className="text-6xl font-serif font-black italic">{Math.floor(mockSession.timeSpent / 60)}m</p>
-                        <p className="text-xs font-bold text-muted-foreground mt-4">OF 45 MINUTES</p>
-                    </div>
+                <p className="text-sm text-muted-foreground">Time: {Math.floor(attempt.timeSpent / 60)}m {attempt.timeSpent % 60}s · {attempted} answered</p>
+                {!legacy && <ShareCard title={attempt.subject.name + " timed practice"} subtitle="PadhoBadho practice result" score={attempt.score} accuracy={accuracy}/>}
+                <div className="flex flex-wrap gap-3">
+                    <Link href="/practice/mistakes" className="rounded-lg bg-primary px-5 py-3 text-primary-foreground font-semibold">Review mistakes</Link>
+                    <Link href="/dashboard" className="rounded-lg border px-5 py-3 font-semibold">Dashboard</Link>
                 </div>
-
-                {/* Shareable Scorecard & Social Challenge */}
-                <div className="max-w-xl mx-auto">
-                    <ShareCard
-                        title={`${mockSession.subject.name} Simulation`}
-                        subtitle="All-India NTA CBT Mock"
-                        score={`${mockSession.score} pts`}
-                        accuracy={accuracy.toFixed(0)}
-                        percentile={Math.min(99, Math.max(50, Math.round(accuracy * 0.95)))}
-                        shareUrl={`https://padhobadho.com/mock-test`}
-                    />
-                </div>
-
-                {/* Action Buttons */}
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                    <Link href="/dashboard" className="w-full sm:w-auto px-8 py-4 bg-primary text-background rounded-full font-black text-sm uppercase tracking-wider hover:opacity-90 transition-opacity shadow-xl text-center">
-                        Go to Dashboard
-                    </Link>
-                    <Link href="/practice" className="w-full sm:w-auto px-8 py-4 bg-muted text-foreground rounded-full font-black text-sm uppercase tracking-wider hover:bg-muted/80 transition-colors shadow-sm text-center">
-                        Practice More Drill
-                    </Link>
-                </div>
-
-                {/* Questions Summary */}
-                <div className="space-y-8 pt-12">
-                    <h3 className="text-3xl font-serif font-black tracking-tight">Answer Review</h3>
-                    <div className="grid gap-4">
-                        {mockSession.questions.map((sq, i) => (
-                            <div key={sq.id} className="brilliant-card bg-white dark:bg-white/5 flex items-start justify-between group">
-                                <div className="space-y-3 max-w-2xl text-left">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-xs font-black text-muted-foreground uppercase tracking-widest">Question {i + 1}</span>
-                                        {sq.isCorrect ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <XCircle className="w-4 h-4 text-rose-500" />}
-                                    </div>
-                                    <p className="text-xl font-bold tracking-tight leading-snug">{sq.question.content}</p>
-                                    <div className="flex flex-wrap gap-2 pt-2">
-                                        {sq.question.options && Array.isArray(sq.question.options) && (sq.question.options as string[]).map((opt, optIdx) => (
-                                            <span key={optIdx} className={`px-4 py-2 rounded-xl text-xs font-bold border ${optIdx === sq.question.correctOption ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-600" :
-                                                    optIdx === sq.userAnswer && !sq.isCorrect ? "bg-rose-500/10 border-rose-500/20 text-rose-600" :
-                                                        "bg-slate-50 border-transparent text-muted-foreground dark:bg-white/5"
-                                                }`}>
-                                                {opt}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+                <section className="space-y-4">
+                    <h2 className="text-xl font-semibold">Answer review</h2>
+                    {attempt.questions.map((row, index) => {
+                        const q = readSnapshot(row.questionSnapshot) ?? snapshotQuestion(row.question)
+                        if (!q) return null
+                        const status = row.userAnswer === null ? "Skipped" : row.isCorrect ? "Correct" : "Incorrect"
+                        return (
+                            <article key={row.id} className="border rounded-xl bg-card p-5 space-y-4">
+                                <div className="flex justify-between text-sm"><span>Question {index + 1}</span><span className={row.isCorrect ? "text-emerald-700 dark:text-emerald-400" : row.userAnswer !== null ? "text-red-600 dark:text-red-400" : "text-muted-foreground"}>{status}</span></div>
+                                <p className="font-medium whitespace-pre-wrap">{q.content}</p>
+                                <ul className="space-y-2">{q.options.map((option, i) => <li key={i} className={`rounded-lg border p-3 text-sm ${i === q.correctOption ? "border-emerald-600/50 bg-emerald-500/10" : i === row.userAnswer ? "border-red-500/50 bg-red-500/10" : ""}`}>
+                                    {String.fromCharCode(65 + i)}. {option}{i === q.correctOption ? " — correct answer" : ""}{i === row.userAnswer ? " — your answer" : ""}
+                                </li>)}</ul>
+                                {q.explanation && <p className="text-sm leading-relaxed whitespace-pre-wrap"><strong>Explanation:</strong> {q.explanation}</p>}
+                            </article>
+                        )
+                    })}
+                </section>
             </div>
-        </div>
+        </main>
     )
 }
+

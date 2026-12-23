@@ -44,7 +44,7 @@ export async function getTopicMastery() {
         if (!subjectStats[subjectName]) {
             subjectStats[subjectName] = { total: 0, correct: 0 }
         }
-        subjectStats[subjectName].total += (entry.occurrences || 1)
+        subjectStats[subjectName].total += 1
         if (entry.isCorrect) subjectStats[subjectName].correct++
     })
 
@@ -98,7 +98,7 @@ export async function getExamReadiness() {
         })
     ])
 
-    if (attemptedEntryCount === 0) return 0
+    if (attemptedEntryCount === 0 || totalQuestions === 0) return 0
 
     const accuracy = correctEntryCount / attemptedEntryCount
     const coverage = attemptedEntryCount / totalQuestions

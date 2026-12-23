@@ -1,4 +1,4 @@
-import { auth } from "@/auth"
+import { auth, signOut } from "@/auth"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { LayoutDashboard, BookOpen, Layers, PlusCircle, LogOut, ShieldCheck, ChevronRight, Library, Briefcase, FileUp, DollarSign, MessageSquare } from "lucide-react"
@@ -87,17 +87,19 @@ export default async function AdminLayout({
                     <Link href="/dashboard" className="flex items-center gap-3 px-4 py-3 text-muted-foreground hover:bg-muted rounded-2xl font-semibold transition-all">
                         <LayoutDashboard className="w-5 h-5" /> Student View
                     </Link>
-                    <button className="w-full mt-2 flex items-center gap-3 px-4 py-3 text-rose-500 hover:bg-rose-500/10 rounded-2xl font-semibold transition-all">
+                    <form action={async () => { "use server"; await signOut({ redirectTo: "/" }) }}>
+                    <button type="submit" className="w-full mt-2 flex items-center gap-3 px-4 py-3 text-rose-500 hover:bg-rose-500/10 rounded-2xl font-semibold transition-all">
                         <LogOut className="w-5 h-5" /> Sign Out
                     </button>
+                    </form>
                 </div>
             </aside>
 
             {/* Main Admin Area */}
             <main className="flex-1 min-w-0 flex flex-col">
-                <header className="h-20 bg-background/80 backdrop-blur-md border-b border-border flex items-center justify-between px-8 sticky top-0 z-30">
+                <header className="h-20 bg-background/80 backdrop-blur-md border-b border-border flex items-center justify-between px-4 sm:px-8 sticky top-0 z-30">
                     <div className="flex items-center gap-4">
-                        <h2 className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Status: <span className="text-emerald-500 animate-pulse">Running</span></h2>
+                        <h2 className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Administration</h2>
                     </div>
                     <div className="flex items-center gap-6">
                         <ThemeToggle />
@@ -112,7 +114,19 @@ export default async function AdminLayout({
                         </div>
                     </div>
                 </header>
-                <div className="p-8 lg:p-12">
+                <nav aria-label="Admin navigation" className="lg:hidden flex gap-2 overflow-x-auto border-b p-3">
+                    {[
+                        ["/admin", "Overview"], ["/admin/questions", "Questions"],
+                        ["/admin/subjects", "Subjects"], ["/admin/resources", "Resources"],
+                        ["/admin/students", "Students"], ["/admin/questions/bulk-upload", "Import"],
+                        ["/admin/courses", "Courses"], ["/admin/careers", "Careers"],
+                        ["/admin/feedback", "Feedback"], ["/dashboard", "Student view"],
+                    ].map(([href, label]) => <Link className="shrink-0 px-3 py-2 rounded-md bg-muted text-sm font-medium" href={href} key={href}>{label}</Link>)}
+                    <form action={async () => { "use server"; await signOut({ redirectTo: "/" }) }}>
+                        <button type="submit" className="whitespace-nowrap px-3 py-2 rounded-md bg-muted text-sm font-medium text-destructive">Sign out</button>
+                    </form>
+                </nav>
+                <div className="p-4 sm:p-8 lg:p-12">
                     {children}
                 </div>
             </main>

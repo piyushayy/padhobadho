@@ -20,6 +20,7 @@ interface DailyChallengeClientProps {
             subject: string
             topic: string
         }
+        result: { selectedOption: number | null; isCorrect: boolean; correctOption: number; explanation: string | null } | null
         isCompleted: boolean
         date: string
         streak: number
@@ -28,10 +29,10 @@ interface DailyChallengeClientProps {
 }
 
 export default function DailyChallengeClient({ challenge }: DailyChallengeClientProps) {
-    const [selected, setSelected] = useState<number | null>(null)
+    const [selected, setSelected] = useState<number | null>(challenge.result?.selectedOption ?? null)
     const [isSubmitted, setIsSubmitted] = useState(challenge.isCompleted)
     const [isSubmitting, setIsSubmitting] = useState(false)
-    const [result, setResult] = useState<any>(null)
+    const [result, setResult] = useState<any>(challenge.result)
     const [secondsElapsed, setSecondsElapsed] = useState(0)
 
     useEffect(() => {
@@ -59,7 +60,7 @@ export default function DailyChallengeClient({ challenge }: DailyChallengeClient
                         spread: 70,
                         origin: { y: 0.6 }
                     })
-                    toast.success(`Streak extended! +${challenge.xpBonus} XP`)
+                    toast.success(`Correct! +${challenge.xpBonus} XP`)
                 }
             }
         } catch {
@@ -197,7 +198,7 @@ export default function DailyChallengeClient({ challenge }: DailyChallengeClient
                                     {isCorrect ? "Challenge Solved!" : "Incorrect Attempt"}
                                 </h4>
                                 <p className="text-sm text-muted-foreground">
-                                    {result?.telemetry?.feedback || (challenge.isCompleted ? "You have already completed today's challenge." : "")}
+                                    {"Your answer has been recorded."}
                                 </p>
                             </div>
                         </div>

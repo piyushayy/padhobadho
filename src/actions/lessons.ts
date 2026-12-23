@@ -233,54 +233,20 @@ $$Y = C + I + G + (X - M)$$`
 }
 
 async function getCompletedLessonIds(): Promise<Set<string>> {
-    const completed = new Set<string>()
-
-    // 1. Check cookies (offline / zero-downtime fallback)
-    const cookieStore = await cookies()
-    const cookieData = cookieStore.get("pb_lesson_progress")?.value
-    if (cookieData) {
-        try {
-            const parsed = JSON.parse(cookieData)
-            if (Array.isArray(parsed)) {
-                parsed.forEach(id => completed.add(id))
-            }
-        } catch {}
-    }
-
-    // 2. Check DB if user is logged in
     const session = await auth()
     if (session?.user?.id) {
-        try {
-            const records = await (prisma as any).lessonProgress?.findMany({
-                where: { userId: session.user.id, completed: true },
-                select: { lessonId: true }
-            })
-            if (records) {
-                records.forEach((r: any) => completed.add(r.lessonId))
-            }
-        } catch {
-            // DB fallback silently handled
-        }
+        const rows = await prisma.rewardEvent.findMany({ where: { userId: session.user.id, key: { startsWith: "lesson:" } }, select: { key: true } })
+        return new Set(rows.map(row => row.key.slice(7)))
     }
-
-    return completed
+    const cookie = (await cookies()).get("pb_lesson_progress")?.value
+    try {
+        const value = JSON.parse(cookie || "[]")
+        return new Set(Array.isArray(value) ? value.filter(id => typeof id === "string") : [])
+    } catch { return new Set() }
 }
 
 export async function getCoursesCatalog() {
     const completedSet = await getCompletedLessonIds()
-
-    // Query DB courses if available, merge with default
-    let dbCourses: any[] = []
-    try {
-        dbCourses = await prisma.course.findMany({
-            include: {
-                _count: {
-                    select: { subjects: true, users: true }
-                }
-            },
-            orderBy: { name: "asc" }
-        })
-    } catch {}
 
     const catalog = Object.entries(DEFAULT_CURRICULA).map(([id, data]) => {
         let total = 0
@@ -309,7 +275,7 @@ export async function getCoursesCatalog() {
 }
 
 export async function getCourseCurriculum(courseId: string): Promise<CourseDetail | null> {
-    const rawCourse = DEFAULT_CURRICULA[courseId] || DEFAULT_CURRICULA["course-science"]
+    const rawCourse = Object.hasOwn(DEFAULT_CURRICULA, courseId) ? DEFAULT_CURRICULA[courseId] : undefined
     if (!rawCourse) return null
 
     const completedSet = await getCompletedLessonIds()
@@ -361,23 +327,10 @@ export async function getLessonDetail(courseId: string, lessonId: string) {
     const curriculum = await getCourseCurriculum(courseId)
     if (!curriculum) return null
 
-    let targetLesson: LessonItem | null = null
-    let targetChapter: ChapterItem | null = null
-    const allLessons: LessonItem[] = []
-
-    curriculum.chapters.forEach(ch => {
-        ch.lessons.forEach(l => {
-            allLessons.push(l)
-            if (l.id === lessonId || l.slug === lessonId) {
-                targetLesson = l
-                targetChapter = ch
-            }
-        })
-    })
-
-    if (!targetLesson) return null
-
-    const foundLesson: LessonItem = targetLesson
+    const allLessons = curriculum.chapters.flatMap(ch => ch.lessons)
+    const foundLesson = allLessons.find(l => l.id === lessonId || l.slug === lessonId)
+    if (!foundLesson) return null
+    const targetChapter = curriculum.chapters.find(ch => ch.id === foundLesson.chapterId) ?? null
     const currentIndex = allLessons.findIndex(l => l.id === foundLesson.id)
     const prevLesson = currentIndex > 0 ? allLessons[currentIndex - 1] : null
     const nextLesson = currentIndex < allLessons.length - 1 ? allLessons[currentIndex + 1] : null
@@ -393,56 +346,27 @@ export async function getLessonDetail(courseId: string, lessonId: string) {
 }
 
 export async function markLessonComplete(courseId: string, lessonId: string) {
-    const cookieStore = await cookies()
-    const cookieData = cookieStore.get("pb_lesson_progress")?.value
-    let completedList: string[] = []
-
-    if (cookieData) {
-        try {
-            completedList = JSON.parse(cookieData)
-        } catch {}
-    }
-
-    if (!completedList.includes(lessonId)) {
-        completedList.push(lessonId)
-    }
-
-    // Save to cookie (1 year expiry)
-    cookieStore.set("pb_lesson_progress", JSON.stringify(completedList), {
-        maxAge: 365 * 24 * 60 * 60,
-        path: "/",
-        sameSite: "lax"
-    })
-
-    // Save to DB and award XP if logged in
+    const course = Object.hasOwn(DEFAULT_CURRICULA, courseId) ? DEFAULT_CURRICULA[courseId] : undefined
+    if (!course?.chapters.some(ch => ch.lessons.some(l => l.id === lessonId))) return { success: false, xpEarned: 0 }
     const session = await auth()
+    let xpEarned = 0
     if (session?.user?.id) {
-        try {
-            await (prisma as any).lessonProgress?.upsert({
-                where: {
-                    userId_lessonId: { userId: session.user.id, lessonId }
-                },
-                update: { completed: true, completedAt: new Date() },
-                create: {
-                    userId: session.user.id,
-                    lessonId,
-                    completed: true,
-                    completedAt: new Date()
-                }
-            })
-
-            // Award +20 XP for completing a lesson
-            await prisma.user.update({
-                where: { id: session.user.id },
-                data: { xp: { increment: 20 } }
-            })
-        } catch {
-            // DB fallback
-        }
+        const userId = session.user.id
+        xpEarned = await prisma.$transaction(async tx => {
+            await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
+            const key = "lesson:" + lessonId
+            if (await tx.rewardEvent.findUnique({ where: { userId_key: { userId, key } } })) return 0
+            // Reading a lesson is not a verified assessment, so no competitive XP.
+            await tx.rewardEvent.create({ data: { userId, key, xp: 0 } })
+            return 0
+        })
+    } else {
+        const jar = await cookies()
+        const completed = await getCompletedLessonIds()
+        completed.add(lessonId)
+        jar.set("pb_lesson_progress", JSON.stringify([...completed]), { maxAge: 365*86400, path: "/", sameSite: "lax", httpOnly: true })
     }
-
     revalidatePath(`/courses/${courseId}`)
     revalidatePath(`/courses/${courseId}/lessons/${lessonId}`)
-
-    return { success: true, xpEarned: 20 }
+    return { success: true, xpEarned }
 }
